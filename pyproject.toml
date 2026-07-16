@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemini-webapi-local"
+version = "0.3.0"
+description = "Local unofficial Gemini Web adapter with multimodal, thinking, and Deep Research APIs"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{name = "Local project contributors"}]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+]
+dependencies = [
+  "curl-cffi==0.15.0",
+]
+
+[project.optional-dependencies]
+build = [
+  "pyinstaller==6.21.0",
+]
+
+[project.scripts]
+gemini-webapi = "gemini_webapi.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

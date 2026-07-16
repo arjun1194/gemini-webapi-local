@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gemini cookie sync</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">LOCAL COMPANION</div>
+      <h1>Gemini session sync</h1>
+      <p class="scope">Observes only the cookie header Chrome sends to <strong>gemini.google.com</strong>.</p>
+      <section id="status" class="status" aria-live="polite">
+        <span class="dot"></span>
+        <div>
+          <div id="status-title">Checking status…</div>
+          <div id="status-detail" class="detail">No cookie values are shown or logged.</div>
+        </div>
+      </section>
+      <button id="sync" type="button">Open or refresh Gemini</button>
+      <p class="endpoint">Local destination: <code>127.0.0.1:8787</code></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

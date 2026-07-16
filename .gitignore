@@ -1,0 +1,24 @@
+.venv/
+.DS_Store
+.idea/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Authentication material must never be committed.
+.env
+.env.*
+!.env.example
+cookie.txt
+cookies.txt
+cookie*.json
+cookies*.json
+secrets/
+chrome-extension/config.js
