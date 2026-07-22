@@ -1,0 +1,288 @@
+{
+  "info": {
+    "_postman_id": "b248b7e7-08c0-47a3-9adf-8544f35352e0",
+    "name": "Google Scholar Web API Local",
+    "description": "Personal, low-volume, read-only Google Scholar adapter. Run Papers / Search first to populate paper and cluster identifiers. No Google cookies, CAPTCHA bypass, bulk access, PDF downloads, or account mutations are used.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{scholarApiKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [],
+  "item": [
+    {
+      "name": "Discovery",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/health",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Local health only; does not call Scholar."
+          },
+          "response": []
+        },
+        {
+          "name": "OpenAPI",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/openapi.json",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["openapi.json"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Capabilities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/capabilities",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "capabilities"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Papers",
+      "item": [
+        {
+          "name": "Search",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search succeeds', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Search page shape', function () { pm.expect(body.object).to.eql('scholar.search_page'); pm.expect(body.data).to.be.an('array'); });",
+                  "if (body.data.length) {",
+                  "  const paper = body.data[0];",
+                  "  pm.environment.set('scholarPaperId', paper.id);",
+                  "  pm.environment.set('scholarPaperPosition', String(paper.position || 0));",
+                  "  if (paper.cluster_id) pm.environment.set('scholarClusterId', paper.cluster_id);",
+                  "  const author = (paper.authors || []).find(item => item.profile_id);",
+                  "  if (author) pm.environment.set('scholarAuthorId', author.profile_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/search?q=large%20language%20models&year_from=2023&include_patents=false&page_size=10",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "search"],
+              "query": [
+                {"key": "q", "value": "large language models"},
+                {"key": "year_from", "value": "2023"},
+                {"key": "include_patents", "value": "false"},
+                {"key": "page_size", "value": "10"}
+              ]
+            },
+            "description": "Run first. Saves paper, cluster, position, and public profile IDs when available."
+          },
+          "response": []
+        },
+        {
+          "name": "Batch search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\"query\": \"retrieval augmented generation\", \"year_from\": 2024},\n    {\"query\": \"vision language model\", \"scope\": \"title\", \"sort\": \"date\"}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/search:batch",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "search:batch"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Paper lookup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarPaperId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cited by",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarClusterId}}/citations?page_size=10",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarClusterId}}", "citations"],
+              "query": [{"key": "page_size", "value": "10"}]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Related papers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/related?page_size=10",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarPaperId}}", "related"],
+              "query": [{"key": "page_size", "value": "10"}]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Versions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarClusterId}}/versions?page_size=10",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarClusterId}}", "versions"],
+              "query": [{"key": "page_size", "value": "10"}]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Citations",
+      "item": [
+        {
+          "name": "Formatted citations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/citation?position={{scholarPaperPosition}}",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarPaperId}}", "citation"],
+              "query": [{"key": "position", "value": "{{scholarPaperPosition}}"}]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "BibTeX export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/citation/export?format=bibtex&position={{scholarPaperPosition}}",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "papers", "{{scholarPaperId}}", "citation", "export"],
+              "query": [
+                {"key": "format", "value": "bibtex"},
+                {"key": "position", "value": "{{scholarPaperPosition}}"}
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Authors",
+      "item": [
+        {
+          "name": "Search authors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/authors:search?q=machine%20learning",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "authors:search"],
+              "query": [{"key": "q", "value": "machine learning"}]
+            },
+            "description": "Current Scholar behavior may require Google sign-in; the adapter returns an explicit error without using cookies."
+          },
+          "response": []
+        },
+        {
+          "name": "Public profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.publications && body.publications.length) pm.environment.set('scholarArticleId', body.publications[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/authors/{{scholarAuthorId}}?page_size=20&sort=citations",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "authors", "{{scholarAuthorId}}"],
+              "query": [
+                {"key": "page_size", "value": "20"},
+                {"key": "sort", "value": "citations"}
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Profile publication",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{scholarBaseUrl}}/v1/authors/{{scholarAuthorId}}/articles/{{scholarArticleId}}",
+              "host": ["{{scholarBaseUrl}}"],
+              "path": ["v1", "authors", "{{scholarAuthorId}}", "articles", "{{scholarArticleId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

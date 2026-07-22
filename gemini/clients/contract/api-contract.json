@@ -1,0 +1,72 @@
+{
+  "contract_version": "1.0.0",
+  "service": "gemini-webapi-local",
+  "default_base_url": "http://127.0.0.1:8787",
+  "ownership": "google-unofficial-apis",
+  "authentication": {
+    "public_routes": [
+      "Authorization: Bearer <local-api-key>",
+      "x-api-key: <local-api-key>"
+    ],
+    "health_requires_authentication": false,
+    "google_credentials_cross_boundary": false
+  },
+  "operations": [
+    {"name": "health", "method": "GET", "path": "/health", "response": "Health", "stream": false, "retry": "read_only"},
+    {"name": "listModels", "method": "GET", "path": "/v1/models", "response": "ModelList", "stream": false, "retry": "read_only"},
+    {"name": "listGeminiModels", "method": "GET", "path": "/v1beta/models", "response": "GeminiModelList", "stream": false, "retry": "read_only"},
+    {"name": "uploadFile", "method": "POST", "path": "/v1/files", "response": "FileResource", "stream": false, "retry": "never_automatic"},
+    {"name": "getFile", "method": "GET", "path": "/v1/files/{file_id}", "response": "FileResource", "stream": false, "retry": "read_only"},
+    {"name": "deleteFile", "method": "DELETE", "path": "/v1/files/{file_id}", "response": "FileResource", "stream": false, "retry": "never_automatic"},
+    {"name": "createConversation", "method": "POST", "path": "/v1/conversations", "response": "Conversation", "stream": false, "retry": "never_automatic"},
+    {"name": "getConversation", "method": "GET", "path": "/v1/conversations/{conversation_id}", "response": "Conversation", "stream": false, "retry": "read_only"},
+    {"name": "deleteConversation", "method": "DELETE", "path": "/v1/conversations/{conversation_id}", "response": "Conversation", "stream": false, "retry": "never_automatic"},
+    {"name": "sendMessage", "method": "POST", "path": "/v1/conversations/{conversation_id}/messages", "response": "ConversationMessage", "stream": false, "retry": "never_automatic"},
+    {"name": "streamMessage", "method": "POST", "path": "/v1/conversations/{conversation_id}/messages", "response": "StreamEvent", "stream": true, "retry": "never_automatic"},
+    {"name": "createResearch", "method": "POST", "path": "/v1/research", "response": "Research", "stream": false, "retry": "idempotency_key_only"},
+    {"name": "getResearch", "method": "GET", "path": "/v1/research/{research_id}", "response": "Research", "stream": false, "retry": "read_only"},
+    {"name": "getResearchResponse", "method": "GET", "path": "/v1/research/{research_id}/response", "response": "ResearchResponse", "stream": false, "retry": "read_only"},
+    {"name": "createChatCompletion", "method": "POST", "path": "/v1/chat/completions", "response": "ChatCompletion", "stream": false, "retry": "never_automatic"},
+    {"name": "streamChatCompletion", "method": "POST", "path": "/v1/chat/completions", "response": "StreamEvent", "stream": true, "retry": "never_automatic"},
+    {"name": "generateContent", "method": "POST", "path": "/v1beta/models/{model}:generateContent", "response": "GenerateContentResponse", "stream": false, "retry": "never_automatic"},
+    {"name": "streamGenerateContent", "method": "POST", "path": "/v1beta/models/{model}:streamGenerateContent", "response": "StreamEvent", "stream": true, "retry": "never_automatic"}
+  ],
+  "request_fields": {
+    "CreateConversationRequest": ["model", "extended_thinking", "system_instruction", "attachment_ids"],
+    "SendMessageRequest": ["content", "attachment_ids", "stream"],
+    "InputText": ["type", "text"],
+    "InputImage": ["type", "file_id"],
+    "InputFile": ["type", "file_id"],
+    "CreateResearchRequest": ["prompt", "model", "extended_thinking", "sources"],
+    "CreateChatCompletionRequest": ["model", "messages", "extended_thinking", "stream"],
+    "GenerateContentRequest": ["contents", "systemInstruction", "generationConfig"]
+  },
+  "response_fields": {
+    "Health": ["status", "service", "upstream", "unofficial", "cookie_sync_configured"],
+    "Model": ["id", "object", "created", "owned_by", "capabilities"],
+    "ModelCapabilities": ["streaming", "stateful_conversation", "system_instruction", "image_input", "document_input", "extended_thinking", "thinking_tiers", "deep_research", "deep_research_account_dependent", "thinking_levels"],
+    "FileResource": ["id", "object", "filename", "mime_type", "size", "status", "created_at", "expires_at", "reusable", "failure_reason", "unofficial"],
+    "Conversation": ["id", "object", "model", "thinking_level", "thinking_tier", "extended_thinking", "status", "created_at", "updated_at", "expires_at", "turn_count", "attachment_ids", "system_instruction_present", "unofficial"],
+    "ConversationMessage": ["id", "object", "created", "conversation_id", "model", "choices", "usage", "conversation", "unofficial"],
+    "Research": ["id", "object", "model", "thinking_level", "thinking_tier", "extended_thinking", "status", "prompt", "sources", "plan", "notes", "response_available", "failure_reason", "created_at", "updated_at", "unofficial"],
+    "ResearchPlan": ["title", "query", "steps", "eta", "confirm_prompt", "modify_prompt"],
+    "ResearchResponse": ["id", "object", "status", "model", "response", "unofficial"],
+    "ChatCompletion": ["id", "object", "created", "model", "choices", "usage", "x_gemini_web"],
+    "GenerateContentResponse": ["candidates", "modelVersion", "xGeminiWebUnofficial"],
+    "ErrorEnvelope": ["error.message", "error.type", "error.code"]
+  },
+  "enums": {
+    "thinking_tier": ["low", "high", "custom"],
+    "file_status": ["uploading", "processing", "ready", "failed"],
+    "conversation_status": ["ready", "busy", "state_uncertain"],
+    "research_status": ["planning", "starting", "queued", "running", "completed", "failed", "state_uncertain"],
+    "message_role": ["system", "user", "assistant"],
+    "native_content_role": ["user", "model"]
+  },
+  "streaming": {
+    "content_type": "text/event-stream; charset=utf-8",
+    "openai_done_sentinel": "[DONE]",
+    "native_done_sentinel": null,
+    "automatic_retry": false
+  }
+}

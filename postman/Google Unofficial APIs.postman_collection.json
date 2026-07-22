@@ -1,0 +1,1713 @@
+{
+  "info": {
+    "_postman_id": "7e03ce38-ae88-4e9f-a392-f5eec9e58669",
+    "name": "Google Unofficial APIs",
+    "description": "Unified localhost collection for the Gemini Web, Google News, and Google Scholar adapters. Start the services on ports 8787, 8797, and 8807; import the companion environment, and run each folder independently. Postman never receives Google cookies, XSRF tokens, or browser-session data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8787",
+      "type": "string",
+      "description": "Local adapter origin. Do not point this collection directly at gemini.google.com."
+    },
+    {
+      "key": "local_api_key",
+      "value": "local",
+      "type": "string",
+      "description": "Placeholder accepted when local API-key protection is disabled. Must match GEMINI_WEB_LOCAL_API_KEY when protection is enabled."
+    },
+    {
+      "key": "model",
+      "value": "gemini-3.5-flash",
+      "type": "string"
+    },
+    {
+      "key": "extended_thinking",
+      "value": "false",
+      "type": "string",
+      "description": "false selects low/standard thinking; true selects high/extended thinking for the chosen model."
+    },
+    {
+      "key": "thinking_level",
+      "value": "2",
+      "type": "string",
+      "description": "Thinking override from 0 (deepest) through 4 (shallowest)."
+    },
+    {
+      "key": "prompt",
+      "value": "Explain why the sky is blue in two sentences.",
+      "type": "string"
+    },
+    {
+      "key": "file_id",
+      "value": "file_replace_after_upload",
+      "type": "string"
+    },
+    {
+      "key": "conversation_id",
+      "value": "conv_replace_after_create",
+      "type": "string"
+    },
+    {
+      "key": "research_id",
+      "value": "research_replace_after_register",
+      "type": "string"
+    },
+    {
+      "key": "research_idempotency_key",
+      "value": "postman-research-001",
+      "type": "string",
+      "description": "Use a new value for a new research job; keep the same value when retrying the same registration."
+    }
+  ],
+  "item": [
+    {
+      "name": "Gemini API (port 8787)",
+      "description": "Stateful chat, multimodal files, thinking, and Deep Research.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{local_api_key}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Service",
+          "description": "Local process health. This route never probes Gemini and exposes no authentication material.",
+          "item": [
+            {
+              "name": "Health",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Service reports healthy', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.status).to.eql('ok');",
+                      "  pm.expect(body.unofficial).to.eql(true);",
+                      "  pm.expect(body.upstream).to.eql('not_probed');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/health",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                },
+                "description": "Returns local server liveness only. `upstream: not_probed` is intentional: this request does not contact Gemini.\n\nResponse: `{ status, service, upstream, unofficial }`."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "OpenAI-compatible API",
+          "description": "Drop-in-style endpoints for clients that speak OpenAI Chat Completions. Exact token usage is unavailable from Gemini Web, so `usage` is `null` rather than fabricated.",
+          "item": [
+            {
+              "name": "List Models",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('OpenAI model list shape', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.object).to.eql('list');",
+                      "  pm.expect(body.data).to.be.an('array').that.is.not.empty;",
+                      "  pm.expect(body.data.map(model => model.id)).to.include.members(['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-pro']);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/models",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "models"
+                  ]
+                },
+                "description": "Lists stable local model aliases in OpenAI's model-list shape. This request does not call Gemini generation."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Chat Completion",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('OpenAI completion shape', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.object).to.eql('chat.completion');",
+                      "  pm.expect(body.choices[0].message.role).to.eql('assistant');",
+                      "  pm.expect(body.choices[0].message.content).to.be.a('string').and.not.empty;",
+                      "  pm.expect(body.choices[0].finish_reason).to.eql('stop');",
+                      "  pm.expect(body.usage).to.eql(null);",
+                      "});",
+                      "const body = pm.response.json();",
+                      "if (body.x_gemini_web) {",
+                      "  pm.collectionVariables.set('last_conversation_id', body.x_gemini_web.conversation_id || '');",
+                      "  pm.collectionVariables.set('last_response_id', body.x_gemini_web.response_id || '');",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"{{model}}\",\n  \"extended_thinking\": {{extended_thinking}},\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Answer clearly and concisely.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": {{prompt_json}}\n    }\n  ],\n  \"stream\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/chat/completions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "chat",
+                    "completions"
+                  ]
+                },
+                "description": "Creates a non-streaming text completion. Supported message roles: `system`, `user`, and `assistant`. Multiple messages are rendered into a single explicit-role prompt.\n\nSuccess response follows the Chat Completions shape and includes `x_gemini_web.conversation_id` and `response_id` for diagnostics. `usage` is `null`."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Streaming Chat Completion",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('SSE content type', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream'));",
+                      "pm.test('OpenAI stream terminates', () => pm.expect(pm.response.text()).to.include('data: [DONE]'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/event-stream",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"{{model}}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{prompt_json}}\n    }\n  ],\n  \"stream\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/chat/completions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "chat",
+                    "completions"
+                  ]
+                },
+                "description": "Streams OpenAI-style `chat.completion.chunk` events as Server-Sent Events. The first event sets the assistant role, later events contain text deltas, and the stream ends with `data: [DONE]`."
+              },
+              "response": []
+            },
+            {
+              "name": "Extended Thinking (High)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Text response returned', () => pm.expect(pm.response.json().choices[0].message.content).to.be.a('string').and.not.empty);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"{{model}}\",\n  \"extended_thinking\": true,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{prompt_json}}\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/chat/completions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "chat",
+                    "completions"
+                  ]
+                },
+                "description": "Keeps the selected base model and switches its thinking tier to high/extended. Set false for low/standard thinking. The legacy integer `thinking_level` remains accepted for compatibility but is not recommended for new integrations."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Gemini-compatible API (v1beta)",
+          "description": "Endpoints shaped like the Google Gemini generateContent API. Only text `parts` are accepted.",
+          "item": [
+            {
+              "name": "List Models",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Gemini model list shape', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.models).to.be.an('array').that.is.not.empty;",
+                      "  pm.expect(body.models[0].supportedGenerationMethods).to.include('generateContent');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1beta/models",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1beta",
+                    "models"
+                  ]
+                },
+                "description": "Lists local model aliases using Gemini-style model resources and supported generation methods."
+              },
+              "response": []
+            },
+            {
+              "name": "Generate Content",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Gemini candidate shape', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.candidates[0].content.role).to.eql('model');",
+                      "  pm.expect(body.candidates[0].content.parts[0].text).to.be.a('string').and.not.empty;",
+                      "  pm.expect(body.candidates[0].finishReason).to.eql('STOP');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"systemInstruction\": {\n    \"parts\": [\n      {\n        \"text\": \"Answer clearly and concisely.\"\n      }\n    ]\n  },\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": {{prompt_json}}\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1beta/models/{{model}}:generateContent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1beta",
+                    "models",
+                    "{{model}}:generateContent"
+                  ]
+                },
+                "description": "Creates a non-streaming Gemini-shaped response. `contents[].role` supports `user` and `model`; `systemInstruction.parts` is optional. Every part must contain text."
+              },
+              "response": []
+            },
+            {
+              "name": "Stream Generate Content",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('SSE content type', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream'));",
+                      "pm.test('Gemini candidate event returned', () => pm.expect(pm.response.text()).to.include('\\\"candidates\\\"'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/event-stream",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": {{prompt_json}}\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1beta/models/{{model}}:streamGenerateContent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1beta",
+                    "models",
+                    "{{model}}:streamGenerateContent"
+                  ]
+                },
+                "description": "Streams Gemini-shaped candidate deltas as Server-Sent Events. The connection closes after the final event; unlike the OpenAI route, no `[DONE]` sentinel is emitted."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Gemini-compatible aliases (v1)",
+          "description": "Compatibility aliases for clients configured with `/v1` instead of `/v1beta`. Model discovery at `/v1/models` uses the OpenAI list shape; generation remains Gemini-shaped.",
+          "item": [
+            {
+              "name": "Generate Content (v1 alias)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Gemini candidate returned', () => pm.expect(pm.response.json().candidates[0].content.parts[0].text).to.be.a('string').and.not.empty);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": {{prompt_json}}\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/models/{{model}}:generateContent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "models",
+                    "{{model}}:generateContent"
+                  ]
+                },
+                "description": "Exact behavior alias of the v1beta non-streaming generation route."
+              },
+              "response": []
+            },
+            {
+              "name": "Stream Generate Content (v1 alias)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('SSE content type', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/event-stream",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": {{prompt_json}}\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/models/{{model}}:streamGenerateContent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "models",
+                    "{{model}}:streamGenerateContent"
+                  ]
+                },
+                "description": "Exact behavior alias of the v1beta streaming generation route."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Stateful Multimodal API",
+          "description": "Recommended lifecycle for desktop products. Requests use only opaque local IDs; no private Gemini transport details are public.",
+          "item": [
+            {
+              "name": "Upload Original File",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body.status).to.eql('ready');",
+                      "pm.collectionVariables.set('file_id', body.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": [],
+                      "description": "Select a PNG, JPEG, WebP, PDF, TXT, Markdown, or DOCX file."
+                    },
+                    {
+                      "key": "reusable",
+                      "value": "false",
+                      "type": "text",
+                      "description": "false binds cleanup to its owning conversation; true keeps it until explicit deletion or expiry."
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/files",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "files"
+                  ]
+                },
+                "description": "Uploads original multipart bytes. The wrapper sniffs the content, enforces limits, uploads privately to Gemini, and returns an opaque local file resource. It performs no OCR or document extraction."
+              },
+              "response": []
+            },
+            {
+              "name": "Inspect File",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/files/{{file_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "files",
+                    "{{file_id}}"
+                  ]
+                },
+                "description": "Returns safe local metadata and lifecycle status. It never returns bytes or a private upload reference."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete File",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/files/{{file_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "files",
+                    "{{file_id}}"
+                  ]
+                },
+                "description": "Immediately removes the local resource. Non-reusable files are normally released by deleting their owning conversation."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Conversation",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body.status).to.eql('ready');",
+                      "pm.collectionVariables.set('conversation_id', body.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"{{model}}\",\n  \"extended_thinking\": {{extended_thinking}},\n  \"system_instruction\": \"Answer directly and preserve valid Markdown.\",\n  \"attachment_ids\": [\"{{file_id}}\"]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/conversations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "conversations"
+                  ]
+                },
+                "description": "Creates one actual Gemini conversation. Model, low/high thinking tier, system instruction, and initial documents are fixed for its lifetime. Remove attachment_ids when creating a text-only conversation."
+              },
+              "response": []
+            },
+            {
+              "name": "Inspect Conversation",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/conversations/{{conversation_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "conversations",
+                    "{{conversation_id}}"
+                  ]
+                },
+                "description": "Returns safe status, fixed settings, turn count, attachment IDs, and expiry. Upstream state remains private."
+              },
+              "response": []
+            },
+            {
+              "name": "Send Stateful Message",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": [\n    {\"type\": \"input_text\", \"text\": \"Answer using the original context.\"}\n  ],\n  \"attachment_ids\": [],\n  \"stream\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/conversations/{{conversation_id}}/messages",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "conversations",
+                    "{{conversation_id}}",
+                    "messages"
+                  ]
+                },
+                "description": "Sends a non-streaming turn through the same upstream Gemini conversation. Add input_image or input_file parts with file_id values for later attachments."
+              },
+              "response": []
+            },
+            {
+              "name": "Stream Stateful Screenshot Message",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "text/event-stream",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": [\n    {\"type\": \"input_text\", \"text\": \"Solve the question visible in this screenshot.\"},\n    {\"type\": \"input_image\", \"file_id\": \"{{file_id}}\"}\n  ],\n  \"stream\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/conversations/{{conversation_id}}/messages",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "conversations",
+                    "{{conversation_id}}",
+                    "messages"
+                  ]
+                },
+                "description": "Streams append-only OpenAI-shaped deltas, a terminal event containing committed conversation metadata, then [DONE]. Closing early marks the conversation state_uncertain; delete it rather than replaying."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Conversation",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/conversations/{{conversation_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "conversations",
+                    "{{conversation_id}}"
+                  ]
+                },
+                "description": "Ends the meeting conversation and releases its non-reusable attachments."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Deep Research Queue",
+          "description": "Developer-facing lifecycle for Gemini Deep Research. Registration returns immediately while a local worker obtains Gemini's plan and submits Start research exactly once. Poll the opaque local ID for progress, then fetch the finished report. Google Search is the only source connector currently exposed.",
+          "item": [
+            {
+              "name": "Register and Queue Research",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body.object).to.eql('research');",
+                      "pm.expect(body.status).to.eql('planning');",
+                      "pm.collectionVariables.set('research_id', body.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{research_idempotency_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"prompt\": \"Research the practical impact of affordable local AI tools and cite primary sources.\",\n  \"model\": \"gemini-3.1-pro\",\n  \"extended_thinking\": true,\n  \"sources\": [\"google_search\"]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/research",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "research"
+                  ]
+                },
+                "description": "Returns HTTP 202 immediately with `status: planning`, then obtains the upstream plan and submits Start research once in a background worker. Keep the same Idempotency-Key when retrying this exact registration; choose a new key for a new job."
+              },
+              "response": []
+            },
+            {
+              "name": "Poll Research Status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.expect(['planning', 'starting', 'queued', 'running', 'completed', 'failed', 'state_uncertain']).to.include(body.status);",
+                      "pm.expect(body.response_available).to.be.a('boolean');"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/research/{{research_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "research",
+                    "{{research_id}}"
+                  ]
+                },
+                "description": "Safely polls Gemini's status RPC and updates the local queue record. Repeat with backoff (for example every 10 seconds). `response_available: true` means the report can be fetched. Polling can reconcile an uncertain registration without replaying Start research."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Research Response",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Finished or not ready', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                      "const body = pm.response.json();",
+                      "if (pm.response.code === 200) {",
+                      "  pm.expect(body.object).to.eql('research.response');",
+                      "  pm.expect(body.response.text).to.be.a('string').and.not.empty;",
+                      "} else {",
+                      "  pm.expect(body.error.code).to.eql('research_not_ready');",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/research/{{research_id}}/response",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "research",
+                    "{{research_id}}",
+                    "response"
+                  ]
+                },
+                "description": "Returns the final cited report after status is completed. Before completion it returns HTTP 409 `research_not_ready`; it never launches or replays research."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Validation and error examples",
+          "description": "These examples fail locally before contacting Gemini. They document the stable JSON error envelope `{ error: { message, type, code } }`.",
+          "item": [
+            {
+              "name": "Unknown Model (expected 404)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                      "pm.test('Stable error envelope', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.error.type).to.eql('model_not_found');",
+                      "  pm.expect(body.error.code).to.eql('model_not_found');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"not-a-real-model\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"This request never reaches Gemini.\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/chat/completions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "chat",
+                    "completions"
+                  ]
+                },
+                "description": "Demonstrates strict model validation. Unknown aliases do not silently fall back to another model."
+              },
+              "response": []
+            },
+            {
+              "name": "Unsupported Image Input (expected 400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "packages": {},
+                    "exec": [
+                      "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                      "pm.test('Clear validation error', () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.error.type).to.eql('invalid_request_error');",
+                      "  pm.expect(body.error.message).to.include('only text');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model\": \"{{model}}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"image_url\",\n          \"image_url\": {\n            \"url\": \"https://example.com/image.png\"\n          }\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/chat/completions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "chat",
+                    "completions"
+                  ]
+                },
+                "description": "Documents the legacy /v1/chat/completions text-only boundary. Use /v1/files plus /v1/conversations for original multimodal content; remote image URLs remain rejected to prevent SSRF."
+              },
+              "response": []
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "packages": {},
+            "exec": [
+              "// JSON-escape the editable prompt variable before inserting it into request bodies.",
+              "pm.variables.set('prompt_json', JSON.stringify(pm.variables.get('prompt')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Google News API (port 8797)",
+      "description": "Public feeds, advanced search, full coverage, and publisher URL resolution.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{apiKey}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Discovery",
+          "item": [
+            {
+              "name": "Health",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/health"
+              }
+            },
+            {
+              "name": "OpenAPI",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "url": "{{baseUrl}}/openapi.json"
+              }
+            },
+            {
+              "name": "Capabilities",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/capabilities"
+              }
+            },
+            {
+              "name": "Editions",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/editions"
+              }
+            },
+            {
+              "name": "Topics",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/topics"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Feeds",
+          "item": [
+            {
+              "name": "Top stories",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/top-stories?limit=10&sort=feed"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "if (body.data && body.data.length) {",
+                      "  pm.environment.set('articleId', body.data[0].id);",
+                      "  if (body.data[0].story_id) pm.environment.set('storyId', body.data[0].story_id);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Search",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/search?q={{query}}&when=24h&limit=10&sort=published_at"
+              }
+            },
+            {
+              "name": "Named topic",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/topics/TECHNOLOGY?limit=10"
+              }
+            },
+            {
+              "name": "Custom topic",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/custom-topics/{{customTopicId}}?limit=10"
+              }
+            },
+            {
+              "name": "Publication by name",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/publications?name=BBC%20News&limit=10"
+              }
+            },
+            {
+              "name": "Publication by ID",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/publications/{{publicationId}}?limit=10"
+              }
+            },
+            {
+              "name": "Local news",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/local?location=New%20Delhi&q=technology&limit=10"
+              }
+            },
+            {
+              "name": "Full coverage",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/stories/{{storyId}}?limit=20"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Batch and resolution",
+          "item": [
+            {
+              "name": "Batch search",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"requests\": [\n    {\"query\": \"artificial intelligence\", \"when\": \"24h\", \"limit\": 10},\n    {\"query\": \"climate policy\", \"sources\": [\"Reuters\"], \"limit\": 10}\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/v1/search:batch"
+              }
+            },
+            {
+              "name": "Resolve one",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/v1/articles/{{articleId}}/resolve"
+              }
+            },
+            {
+              "name": "Resolve batch",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"articles\": [\"{{articleId}}\"]\n}"
+                },
+                "url": "{{baseUrl}}/v1/articles:resolve"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Google Scholar API (port 8807)",
+      "description": "Research papers, citation graph traversal, public profiles, and citation exports.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{scholarApiKey}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Discovery",
+          "item": [
+            {
+              "name": "Health",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/health",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                },
+                "description": "Local health only; does not call Scholar."
+              },
+              "response": []
+            },
+            {
+              "name": "OpenAPI",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/openapi.json",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "openapi.json"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Capabilities",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/capabilities",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "capabilities"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Papers",
+          "item": [
+            {
+              "name": "Search",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Search succeeds', function () { pm.response.to.have.status(200); });",
+                      "const body = pm.response.json();",
+                      "pm.test('Search page shape', function () { pm.expect(body.object).to.eql('scholar.search_page'); pm.expect(body.data).to.be.an('array'); });",
+                      "if (body.data.length) {",
+                      "  const paper = body.data[0];",
+                      "  pm.environment.set('scholarPaperId', paper.id);",
+                      "  pm.environment.set('scholarPaperPosition', String(paper.position || 0));",
+                      "  if (paper.cluster_id) pm.environment.set('scholarClusterId', paper.cluster_id);",
+                      "  const author = (paper.authors || []).find(item => item.profile_id);",
+                      "  if (author) pm.environment.set('scholarAuthorId', author.profile_id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/search?q=large%20language%20models&year_from=2023&include_patents=false&page_size=10",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "large language models"
+                    },
+                    {
+                      "key": "year_from",
+                      "value": "2023"
+                    },
+                    {
+                      "key": "include_patents",
+                      "value": "false"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "10"
+                    }
+                  ]
+                },
+                "description": "Run first. Saves paper, cluster, position, and public profile IDs when available."
+              },
+              "response": []
+            },
+            {
+              "name": "Batch search",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"requests\": [\n    {\"query\": \"retrieval augmented generation\", \"year_from\": 2024},\n    {\"query\": \"vision language model\", \"scope\": \"title\", \"sort\": \"date\"}\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/search:batch",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "search:batch"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Paper lookup",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarPaperId}}"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Cited by",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarClusterId}}/citations?page_size=10",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarClusterId}}",
+                    "citations"
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Related papers",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/related?page_size=10",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarPaperId}}",
+                    "related"
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Versions",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarClusterId}}/versions?page_size=10",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarClusterId}}",
+                    "versions"
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "10"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Citations",
+          "item": [
+            {
+              "name": "Formatted citations",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/citation?position={{scholarPaperPosition}}",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarPaperId}}",
+                    "citation"
+                  ],
+                  "query": [
+                    {
+                      "key": "position",
+                      "value": "{{scholarPaperPosition}}"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "BibTeX export",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/papers/{{scholarPaperId}}/citation/export?format=bibtex&position={{scholarPaperPosition}}",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "papers",
+                    "{{scholarPaperId}}",
+                    "citation",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "bibtex"
+                    },
+                    {
+                      "key": "position",
+                      "value": "{{scholarPaperPosition}}"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Authors",
+          "item": [
+            {
+              "name": "Search authors",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/authors:search?q=machine%20learning",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "authors:search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "machine learning"
+                    }
+                  ]
+                },
+                "description": "Current Scholar behavior may require Google sign-in; the adapter returns an explicit error without using cookies."
+              },
+              "response": []
+            },
+            {
+              "name": "Public profile",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 200) {",
+                      "  const body = pm.response.json();",
+                      "  if (body.publications && body.publications.length) pm.environment.set('scholarArticleId', body.publications[0].id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/authors/{{scholarAuthorId}}?page_size=20&sort=citations",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "authors",
+                    "{{scholarAuthorId}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "page_size",
+                      "value": "20"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "citations"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Profile publication",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{scholarBaseUrl}}/v1/authors/{{scholarAuthorId}}/articles/{{scholarArticleId}}",
+                  "host": [
+                    "{{scholarBaseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "authors",
+                    "{{scholarAuthorId}}",
+                    "articles",
+                    "{{scholarArticleId}}"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

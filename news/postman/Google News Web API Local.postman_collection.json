@@ -1,0 +1,64 @@
+{
+  "info": {
+    "name": "Google News Web API Local",
+    "description": "Unofficial personal-use localhost API for public Google News feeds. No browser cookies or publisher content are used.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{"key": "token", "value": "{{apiKey}}", "type": "string"}]
+  },
+  "item": [
+    {
+      "name": "Discovery",
+      "item": [
+        {"name": "Health", "request": {"auth": {"type": "noauth"}, "method": "GET", "url": "{{baseUrl}}/health"}},
+        {"name": "OpenAPI", "request": {"auth": {"type": "noauth"}, "method": "GET", "url": "{{baseUrl}}/openapi.json"}},
+        {"name": "Capabilities", "request": {"method": "GET", "url": "{{baseUrl}}/v1/capabilities"}},
+        {"name": "Editions", "request": {"method": "GET", "url": "{{baseUrl}}/v1/editions"}},
+        {"name": "Topics", "request": {"method": "GET", "url": "{{baseUrl}}/v1/topics"}}
+      ]
+    },
+    {
+      "name": "Feeds",
+      "item": [
+        {
+          "name": "Top stories",
+          "request": {"method": "GET", "url": "{{baseUrl}}/v1/top-stories?limit=10&sort=feed"},
+          "event": [{"listen": "test", "script": {"exec": ["const body = pm.response.json();", "if (body.data && body.data.length) {", "  pm.environment.set('articleId', body.data[0].id);", "  if (body.data[0].story_id) pm.environment.set('storyId', body.data[0].story_id);", "}"]}}]
+        },
+        {"name": "Search", "request": {"method": "GET", "url": "{{baseUrl}}/v1/search?q={{query}}&when=24h&limit=10&sort=published_at"}},
+        {"name": "Named topic", "request": {"method": "GET", "url": "{{baseUrl}}/v1/topics/TECHNOLOGY?limit=10"}},
+        {"name": "Custom topic", "request": {"method": "GET", "url": "{{baseUrl}}/v1/custom-topics/{{customTopicId}}?limit=10"}},
+        {"name": "Publication by name", "request": {"method": "GET", "url": "{{baseUrl}}/v1/publications?name=BBC%20News&limit=10"}},
+        {"name": "Publication by ID", "request": {"method": "GET", "url": "{{baseUrl}}/v1/publications/{{publicationId}}?limit=10"}},
+        {"name": "Local news", "request": {"method": "GET", "url": "{{baseUrl}}/v1/local?location=New%20Delhi&q=technology&limit=10"}},
+        {"name": "Full coverage", "request": {"method": "GET", "url": "{{baseUrl}}/v1/stories/{{storyId}}?limit=20"}}
+      ]
+    },
+    {
+      "name": "Batch and resolution",
+      "item": [
+        {
+          "name": "Batch search",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"requests\": [\n    {\"query\": \"artificial intelligence\", \"when\": \"24h\", \"limit\": 10},\n    {\"query\": \"climate policy\", \"sources\": [\"Reuters\"], \"limit\": 10}\n  ]\n}"},
+            "url": "{{baseUrl}}/v1/search:batch"
+          }
+        },
+        {"name": "Resolve one", "request": {"method": "GET", "url": "{{baseUrl}}/v1/articles/{{articleId}}/resolve"}},
+        {
+          "name": "Resolve batch",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"articles\": [\"{{articleId}}\"]\n}"},
+            "url": "{{baseUrl}}/v1/articles:resolve"
+          }
+        }
+      ]
+    }
+  ]
+}

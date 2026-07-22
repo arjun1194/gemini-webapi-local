@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Top stories - Google News</title>
+    <link>https://news.google.com/</link>
+    <language>en-US</language>
+    <lastBuildDate>Fri, 17 Jul 2026 17:05:57 GMT</lastBuildDate>
+    <item>
+      <title>Primary headline - Example News</title>
+      <link>https://news.google.com/rss/articles/PRIMARYARTICLE123?oc=5</link>
+      <guid isPermaLink="false">PRIMARYARTICLE123</guid>
+      <pubDate>Fri, 17 Jul 2026 15:23:58 GMT</pubDate>
+      <description>&lt;ol&gt;&lt;li&gt;&lt;a href="https://news.google.com/rss/articles/PRIMARYARTICLE123?oc=5"&gt;Primary headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Example News&lt;/font&gt;&lt;/li&gt;&lt;li&gt;&lt;a href="https://news.google.com/rss/articles/RELATEDARTICLE456?oc=5"&gt;A second perspective&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Second Source&lt;/font&gt;&lt;/li&gt;&lt;/ol&gt;&lt;strong&gt;&lt;a href="https://news.google.com/stories/STORYCLUSTER789"&gt;See more headlines&lt;/a&gt;&lt;/strong&gt;</description>
+      <source url="https://example.com">Example News</source>
+      <media:content url="https://images.example.com/primary.jpg" medium="image" />
+    </item>
+    <item>
+      <title>Standalone report - Public Radio</title>
+      <link>https://news.google.com/rss/articles/STANDALONE000?oc=5</link>
+      <guid isPermaLink="false">STANDALONE000</guid>
+      <pubDate>Fri, 17 Jul 2026 14:00:00 GMT</pubDate>
+      <description>&lt;a href="https://news.google.com/rss/articles/STANDALONE000?oc=5"&gt;Standalone report&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Public Radio&lt;/font&gt;</description>
+      <source url="https://radio.example">Public Radio</source>
+    </item>
+  </channel>
+</rss>

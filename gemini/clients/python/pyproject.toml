@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemini-local-api-client"
+version = "0.1.0"
+description = "Repository-owned type-safe Python client for Gemini Web API Local"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{name = "Local project contributors"}]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Typing :: Typed",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gemini_local_api = ["py.typed"]

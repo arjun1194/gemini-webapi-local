@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Google Scholar MCP Bridge",
+  "version": "0.1.0",
+  "description": "Runs user-visible Scholar navigation and returns only normalized public metadata to the local MCP.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://scholar.google.com/*",
+    "https://scholar.googleusercontent.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://scholar.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Google Scholar MCP Bridge",
+    "default_popup": "popup.html"
+  }
+}

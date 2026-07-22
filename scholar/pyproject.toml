@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "google-scholar-webapi-local"
+version = "0.1.0"
+description = "Local unofficial Google Scholar API for papers, citations, profiles, and citation exports"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{name = "Local project contributors"}]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+]
+dependencies = []
+
+[project.scripts]
+scholar-webapi = "scholar_webapi.__main__:main"
+google-scholar-mcp = "scholar_webapi.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
