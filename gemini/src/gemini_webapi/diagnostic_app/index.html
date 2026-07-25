@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Gemini API diagnostics</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Local Gemini Web adapter</p>
+          <h1>API diagnostics</h1>
+          <p class="lede">
+            Check the server, authentication, and every public API workflow from
+            one local page.
+          </p>
+        </div>
+        <div class="server-state" id="server-state" data-state="checking" role="status">
+          <span class="state-light" aria-hidden="true"></span>
+          <span>
+            <strong id="server-state-title">Checking server</strong>
+            <small id="server-state-detail">Waiting for localhost</small>
+          </span>
+        </div>
+      </header>
+
+      <section class="control-panel" aria-labelledby="configuration-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Configuration</p>
+            <h2 id="configuration-title">Run a diagnostic</h2>
+          </div>
+          <p class="origin" id="server-origin"></p>
+        </div>
+
+        <div class="controls">
+          <label>
+            <span>Local API key <small>optional</small></span>
+            <input
+              id="api-key"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Kept only in this page"
+            >
+          </label>
+          <label>
+            <span>Model</span>
+            <select id="model" disabled>
+              <option value="">Discover models first</option>
+            </select>
+          </label>
+          <label class="research-toggle">
+            <input id="include-research" type="checkbox">
+            <span>
+              Include Deep Research
+              <small>May use quota and run for several minutes</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="secondary" id="check-server" type="button">
+            Check server
+          </button>
+          <button class="primary" id="run-suite" type="button">
+            Run public API suite
+          </button>
+          <p id="run-note">
+            Generation calls are sent once and are never automatically retried.
+          </p>
+        </div>
+      </section>
+
+      <section class="summary" aria-labelledby="summary-title">
+        <div>
+          <p class="eyebrow">Latest run</p>
+          <h2 id="summary-title">No suite run yet</h2>
+          <p id="summary-detail">
+            Use “Check server” for a safe probe, or run the suite for end-to-end checks.
+          </p>
+        </div>
+        <div class="summary-counts" aria-label="Diagnostic totals">
+          <span><strong id="passed-count">0</strong> passed</span>
+          <span><strong id="failed-count">0</strong> failed</span>
+          <span><strong id="other-count">19</strong> waiting</span>
+        </div>
+      </section>
+
+      <section aria-labelledby="checks-title">
+        <div class="section-heading checks-heading">
+          <div>
+            <p class="eyebrow">Public surface</p>
+            <h2 id="checks-title">19 endpoint checks</h2>
+          </div>
+          <p id="last-run">Not run</p>
+        </div>
+        <div id="operation-groups" class="operation-groups"></div>
+      </section>
+
+      <aside class="managed-routes">
+        <div>
+          <p class="eyebrow">Protected integration</p>
+          <h2>Chrome sync routes</h2>
+        </div>
+        <p>
+          <code>POST /internal/session/cookies</code> and
+          <code>POST /internal/session/models</code> are intentionally not called
+          here. They require the separate extension pairing token and modify the
+          authenticated session or model catalog.
+        </p>
+      </aside>
+
+      <footer>
+        This page and its assets are served locally by
+        <code>gemini-webapi-local</code>. The API key is not persisted.
+      </footer>
+    </main>
+  </body>
+</html>

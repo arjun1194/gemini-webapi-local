@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: ""
+
+localResources:
+  collections:
+    - ../gemini/postman/Gemini Web API Local.postman_collection.json
+    - ../news/postman/Google News Web API Local.postman_collection.json
+    - ../scholar/postman/Google Scholar Web API Local.postman_collection.json
+  environments:
+    - ../gemini/postman/Gemini Web API Local.postman_environment.json
+    - ../news/postman/Google News Web API Local.postman_environment.json
+    - ../scholar/postman/Google Scholar Web API Local.postman_environment.json

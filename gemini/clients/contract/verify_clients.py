@@ -55,7 +55,7 @@ FORBIDDEN_SDK_MARKERS = (
 
 def verify() -> None:
     contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-    if contract.get("contract_version") != "1.0.0":
+    if contract.get("contract_version") != "1.1.0":
         raise AssertionError("Unexpected or missing client contract version")
     operations = contract.get("operations")
     if not isinstance(operations, list) or len(operations) != 18:

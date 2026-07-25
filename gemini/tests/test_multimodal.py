@@ -38,6 +38,8 @@ from gemini_webapi.transport import BootstrapMetadata, GeminiWebTransport
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"synthetic-png"
 PDF = b"%PDF-1.4\nsynthetic fixture\n%%EOF"
+FLAC = b"fLaC" + b"\x00" * 32
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 24
 
 
 def _frame(text: str, turn: int) -> bytes:
@@ -104,6 +106,8 @@ class MediaValidationTests(unittest.TestCase):
             "image/webp",
         )
         self.assertEqual(detect_media_type(PDF, filename="x.bin"), "application/pdf")
+        self.assertEqual(detect_media_type(FLAC, filename="audio.bin"), "audio/flac")
+        self.assertEqual(detect_media_type(WAV, filename="audio.bin"), "audio/wav")
         self.assertEqual(
             detect_media_type(b"# Heading\n", filename="notes.md"),
             "text/markdown",
@@ -302,6 +306,41 @@ class ResourceLifecycleTests(unittest.TestCase):
         with self.assertRaises(ConversationExpiredError):
             self.registry.get_conversation(expiring.id)
 
+    def test_conversation_model_update_preserves_state_and_turn_count(self) -> None:
+        from gemini_webapi.models import resolve_model
+
+        fast, fast_thinking = resolve_model("gemini-web-fast")
+        pro, pro_thinking = resolve_model("gemini-web-pro")
+        created = self.registry.create_conversation(
+            model=fast,
+            thinking_level=fast_thinking,
+            system_instruction="Keep context.",
+            attachment_ids=(),
+        )
+        turn = self.registry.begin_turn(created.id, ())
+        self.registry.commit_turn(
+            created.id,
+            state=ConversationState("upstream", "response", "choice"),
+            file_ids=turn.file_ids,
+        )
+
+        updated = self.registry.update_conversation_model(
+            created.id,
+            model=pro,
+            thinking_level=pro_thinking,
+        )
+        next_turn = self.registry.begin_turn(created.id, ())
+
+        self.assertEqual(updated.id, created.id)
+        self.assertEqual(updated.model, "gemini-web-pro")
+        self.assertEqual(updated.turn_count, 1)
+        self.assertEqual(
+            next_turn.state,
+            ConversationState("upstream", "response", "choice"),
+        )
+        self.assertEqual(next_turn.model.id, "gemini-web-pro")
+        self.registry.fail_turn(created.id, uncertain=False)
+
 
 class StatefulClientTests(unittest.TestCase):
     def test_three_turns_carry_real_state_and_system_instruction_once(self) -> None:
@@ -372,6 +411,31 @@ class StatefulClientTests(unittest.TestCase):
         chat = client.conversation()
         with self.assertRaises(UnsupportedMediaTypeError):
             chat.send([InputText("wrong kind"), InputFile(image.id)])
+
+    def test_reusable_audio_file_can_be_sent_to_two_conversations(self) -> None:
+        transport = _FakeTransport()
+        client = GeminiClient(_settings(), transport=transport)  # type: ignore[arg-type]
+        audio = client.upload_file(
+            FLAC,
+            filename="system-audio.flac",
+            mime_type="audio/flac",
+            reusable=True,
+        )
+        transcript = client.conversation()
+        answer = client.conversation()
+
+        transcript.send([InputText("Transcribe this audio."), InputFile(audio.id)])
+        answer.send([InputText("Answer from this audio."), InputFile(audio.id)])
+
+        self.assertEqual(len(transport.calls), 2)
+        self.assertEqual(
+            [attachment.mime_type for attachment in transport.calls[0]["attachments"]],
+            ["audio/flac"],
+        )
+        self.assertEqual(
+            [attachment.mime_type for attachment in transport.calls[1]["attachments"]],
+            ["audio/flac"],
+        )
 
     def test_non_reusable_attachment_is_released_with_owning_conversation(self) -> None:
         client = GeminiClient(_settings(), transport=_FakeTransport())  # type: ignore[arg-type]

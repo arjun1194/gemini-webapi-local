@@ -67,6 +67,7 @@ class ModelCapabilities:
     system_instruction: bool
     image_input: bool
     document_input: bool
+    audio_input: bool
     extended_thinking: bool
     thinking_tiers: tuple[ThinkingTier, ...]
     deep_research: bool
@@ -124,7 +125,7 @@ class FileResource:
 
 @dataclass(frozen=True, slots=True)
 class CreateConversationRequest:
-    model: str = "gemini-3.5-flash"
+    model: str = "gemini-web-fast"
     extended_thinking: bool | None = None
     system_instruction: str | None = None
     attachment_ids: tuple[str, ...] = ()
@@ -207,7 +208,7 @@ class ResearchPlan:
 @dataclass(frozen=True, slots=True)
 class CreateResearchRequest:
     prompt: str
-    model: str = "gemini-3.1-pro"
+    model: str = "gemini-web-pro"
     extended_thinking: bool = True
     sources: tuple[str, ...] = ("google_search",)
 
@@ -247,7 +248,7 @@ class ChatMessage:
 @dataclass(frozen=True, slots=True)
 class CreateChatCompletionRequest:
     messages: tuple[ChatMessage, ...]
-    model: str = "gemini-3.5-flash"
+    model: str = "gemini-web-fast"
     extended_thinking: bool | None = None
 
 

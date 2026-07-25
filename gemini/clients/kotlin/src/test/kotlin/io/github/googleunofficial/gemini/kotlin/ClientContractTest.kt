@@ -22,7 +22,7 @@ private class FakeTransport : GeminiHttpTransport {
 
 private val capabilities = """
     {"streaming":true,"stateful_conversation":true,"system_instruction":true,
-    "image_input":true,"document_input":true,"extended_thinking":true,
+    "image_input":true,"document_input":true,"audio_input":true,"extended_thinking":true,
     "thinking_tiers":["low","high"],"deep_research":false,
     "deep_research_account_dependent":true,"thinking_levels":[0,1,2,3,4]}
 """.replace("\n", "")
@@ -47,6 +47,7 @@ private fun modelDiscoveryUsesOwnedTypes() {
     val models = client.listModels()
 
     check(models.data.first().id == "gemini-3.5-flash")
+    check(models.data.first().capabilities.audioInput)
     check(models.data.first().capabilities.thinkingLevels == listOf(0, 1, 2, 3, 4))
     check(transport.requests.first().headers["Authorization"] == "Bearer secret")
 }

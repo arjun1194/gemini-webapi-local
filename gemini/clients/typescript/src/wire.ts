@@ -67,6 +67,7 @@ export function decodeCapabilities(value: unknown): ModelCapabilities {
     systemInstruction: boolean(root, "system_instruction"),
     imageInput: boolean(root, "image_input"),
     documentInput: boolean(root, "document_input"),
+    audioInput: boolean(root, "audio_input"),
     extendedThinking: boolean(root, "extended_thinking"),
     thinkingTiers: array(root, "thinking_tiers").map((item) =>
       thinkingTier(stringValue(item, "thinking_tiers[]")),

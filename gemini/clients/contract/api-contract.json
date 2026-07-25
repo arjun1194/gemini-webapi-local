@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.0.0",
+  "contract_version": "1.1.0",
   "service": "gemini-webapi-local",
   "default_base_url": "http://127.0.0.1:8787",
   "ownership": "google-unofficial-apis",
@@ -44,7 +44,7 @@
   "response_fields": {
     "Health": ["status", "service", "upstream", "unofficial", "cookie_sync_configured"],
     "Model": ["id", "object", "created", "owned_by", "capabilities"],
-    "ModelCapabilities": ["streaming", "stateful_conversation", "system_instruction", "image_input", "document_input", "extended_thinking", "thinking_tiers", "deep_research", "deep_research_account_dependent", "thinking_levels"],
+    "ModelCapabilities": ["streaming", "stateful_conversation", "system_instruction", "image_input", "document_input", "audio_input", "extended_thinking", "thinking_tiers", "deep_research", "deep_research_account_dependent", "thinking_levels"],
     "FileResource": ["id", "object", "filename", "mime_type", "size", "status", "created_at", "expires_at", "reusable", "failure_reason", "unofficial"],
     "Conversation": ["id", "object", "model", "thinking_level", "thinking_tier", "extended_thinking", "status", "created_at", "updated_at", "expires_at", "turn_count", "attachment_ids", "system_instruction_present", "unofficial"],
     "ConversationMessage": ["id", "object", "created", "conversation_id", "model", "choices", "usage", "conversation", "unofficial"],

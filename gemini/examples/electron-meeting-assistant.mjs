@@ -39,7 +39,7 @@ async function createConversation(resumeFileId) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "gemini-3.5-flash",
+      model: "gemini-web-fast",
       extended_thinking: true,
       system_instruction:
         "You are a real-time interview copilot. Answer directly, preserve valid Markdown, " +

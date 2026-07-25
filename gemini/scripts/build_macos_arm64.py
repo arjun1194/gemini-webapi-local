@@ -47,6 +47,8 @@ def build(project_root: Path) -> Path:
             str(project_root / "src"),
             "--collect-all",
             "curl_cffi",
+            "--add-data",
+            f"{project_root / 'src' / 'gemini_webapi' / 'diagnostic_app'}:gemini_webapi/diagnostic_app",
             str(project_root / "src" / "gemini_webapi" / "packaged_server.py"),
         ],
         cwd=project_root,

@@ -54,6 +54,7 @@ public data class ModelCapabilities(
     public val systemInstruction: Boolean,
     public val imageInput: Boolean,
     public val documentInput: Boolean,
+    public val audioInput: Boolean,
     public val extendedThinking: Boolean,
     public val thinkingTiers: List<ThinkingTier>,
     public val deepResearch: Boolean,
@@ -105,7 +106,7 @@ public data class FileResource(
 )
 
 public data class CreateConversationRequest(
-    public val model: String = "gemini-3.5-flash",
+    public val model: String = "gemini-web-fast",
     public val extendedThinking: Boolean? = null,
     public val systemInstruction: String? = null,
     public val attachmentIds: List<String> = emptyList(),
@@ -169,7 +170,7 @@ public data class ResearchPlan(
 
 public data class CreateResearchRequest(
     public val prompt: String,
-    public val model: String = "gemini-3.1-pro",
+    public val model: String = "gemini-web-pro",
     public val extendedThinking: Boolean = true,
     public val sources: List<String> = listOf("google_search"),
 )
@@ -205,7 +206,7 @@ public data class ChatMessage(
 
 public data class CreateChatCompletionRequest(
     public val messages: List<ChatMessage>,
-    public val model: String = "gemini-3.5-flash",
+    public val model: String = "gemini-web-fast",
     public val extendedThinking: Boolean? = null,
 )
 

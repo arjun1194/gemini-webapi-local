@@ -33,6 +33,7 @@ internal object Wire {
             systemInstruction = bool(root, "system_instruction"),
             imageInput = bool(root, "image_input"),
             documentInput = bool(root, "document_input"),
+            audioInput = bool(root, "audio_input"),
             extendedThinking = bool(root, "extended_thinking"),
             thinkingTiers = list(root, "thinking_tiers").map {
                 enumValue<ThinkingTier>(text(it, "thinking_tiers[]"), "thinking_tier") {

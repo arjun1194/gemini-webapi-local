@@ -9,6 +9,7 @@ const capabilities = {
   system_instruction: true,
   image_input: true,
   document_input: true,
+  audio_input: true,
   extended_thinking: true,
   thinking_tiers: ["low", "high"],
   deep_research: false,
@@ -60,6 +61,7 @@ test("decodes model discovery into repository-owned types", async () => {
   const result = await client.listModels();
 
   assert.equal(result.data[0].id, "gemini-3.5-flash");
+  assert.equal(result.data[0].capabilities.audioInput, true);
   assert.deepEqual(result.data[0].capabilities.thinkingLevels, [0, 1, 2, 3, 4]);
   assert.equal(transport.requests[0].headers.Authorization, "Bearer secret");
 });

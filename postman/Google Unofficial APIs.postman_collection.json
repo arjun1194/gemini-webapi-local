@@ -20,7 +20,7 @@
     },
     {
       "key": "model",
-      "value": "gemini-3.5-flash",
+      "value": "gemini-web-fast",
       "type": "string"
     },
     {
@@ -140,7 +140,7 @@
                       "  const body = pm.response.json();",
                       "  pm.expect(body.object).to.eql('list');",
                       "  pm.expect(body.data).to.be.an('array').that.is.not.empty;",
-                      "  pm.expect(body.data.map(model => model.id)).to.include.members(['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-pro']);",
+                      "  pm.expect(body.data.every(model => typeof model.id === 'string' && model.id.length > 0)).to.eql(true);",
                       "});"
                     ]
                   }
@@ -159,7 +159,7 @@
                     "models"
                   ]
                 },
-                "description": "Lists stable local model aliases in OpenAI's model-list shape. This request does not call Gemini generation."
+                "description": "Lists the current website-backed model catalog in OpenAI's model-list shape. This request does not call Gemini generation."
               },
               "response": []
             },
@@ -881,7 +881,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"prompt\": \"Research the practical impact of affordable local AI tools and cite primary sources.\",\n  \"model\": \"gemini-3.1-pro\",\n  \"extended_thinking\": true,\n  \"sources\": [\"google_search\"]\n}",
+                  "raw": "{\n  \"prompt\": \"Research the practical impact of affordable local AI tools and cite primary sources.\",\n  \"model\": \"gemini-web-pro\",\n  \"extended_thinking\": true,\n  \"sources\": [\"google_search\"]\n}",
                   "options": {
                     "raw": {
                       "language": "json"

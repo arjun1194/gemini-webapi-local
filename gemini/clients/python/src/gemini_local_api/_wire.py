@@ -78,6 +78,7 @@ def decode_capabilities(value: object) -> ModelCapabilities:
         system_instruction=boolean(root, "system_instruction"),
         image_input=boolean(root, "image_input"),
         document_input=boolean(root, "document_input"),
+        audio_input=boolean(root, "audio_input"),
         extended_thinking=boolean(root, "extended_thinking"),
         thinking_tiers=tuple(
             ThinkingTier(string_value(item, "thinking_tiers[]"))

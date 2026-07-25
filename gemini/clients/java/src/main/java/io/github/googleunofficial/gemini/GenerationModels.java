@@ -65,7 +65,7 @@ public final class GenerationModels {
             Boolean extendedThinking) {
         public CreateChatCompletionRequest {
             messages = List.copyOf(messages);
-            model = model == null ? "gemini-3.5-flash" : model;
+            model = model == null ? "gemini-web-fast" : model;
         }
     }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 import re
+import threading
 
 from .errors import ModelNotFoundError
 
@@ -34,7 +35,7 @@ class ModelSpec:
     default_thinking_level: int
     display_name: str
     description: str
-    upstream_model_id: str = field(repr=False)
+    upstream_model_id: str | None = field(default=None, repr=False)
     upstream_capacity: int = field(default=2, repr=False)
     supports_deep_research: bool = False
 
@@ -50,6 +51,7 @@ class ModelCapabilities:
     system_instruction: bool = True
     image_input: bool = True
     document_input: bool = True
+    audio_input: bool = True
     extended_thinking: bool = True
     thinking_tiers: tuple[str, ...] = (ThinkingTier.LOW, ThinkingTier.HIGH)
     deep_research: bool = True
@@ -58,68 +60,181 @@ class ModelCapabilities:
     thinking_levels: tuple[int, ...] = (0, 1, 2, 3, 4)
 
 
-MODELS: dict[str, ModelSpec] = {
-    "gemini-3.1-flash-lite": ModelSpec(
-        "gemini-3.1-flash-lite",
-        ModelMode.FLASH_LITE,
-        LOW_THINKING_LEVEL,
-        "3.1 Flash-Lite",
-        "Fastest answers",
-        "8c46e95b1a07cecc",
-    ),
-    "gemini-3.5-flash": ModelSpec(
-        "gemini-3.5-flash",
+@dataclass(frozen=True, slots=True)
+class DiscoveredModel:
+    """Validated model metadata captured from Gemini's rendered selector."""
+
+    display_name: str
+    description: str
+    upstream_model_id: str
+
+
+FALLBACK_MODELS: tuple[ModelSpec, ...] = (
+    ModelSpec(
+        "gemini-web-fast",
         ModelMode.FAST,
         LOW_THINKING_LEVEL,
-        "3.5 Flash",
-        "All-around help",
-        "56fdd199312815e2",
+        "Flash (latest)",
+        "Current Gemini Web Flash model",
     ),
-    "gemini-3.1-pro": ModelSpec(
-        "gemini-3.1-pro",
+    ModelSpec(
+        "gemini-web-thinking",
+        ModelMode.THINKING,
+        HIGH_THINKING_LEVEL,
+        "Thinking (latest)",
+        "Current Gemini Web Thinking model",
+    ),
+    ModelSpec(
+        "gemini-web-pro",
         ModelMode.PRO,
         LOW_THINKING_LEVEL,
-        "3.1 Pro",
-        "Advanced maths and code; account entitlement applies",
-        "e6fa609c3fa255c0",
+        "Pro (latest)",
+        "Current Gemini Web Pro model; account entitlement applies",
         supports_deep_research=True,
     ),
-}
+)
 
-MODEL_ALIASES: dict[str, str] = {
-    "gemini-web-fast": "gemini-3.5-flash",
-    "gemini-web-thinking": "gemini-3.5-flash",
-    "gemini-web-pro": "gemini-3.1-pro",
-    "gemini-web-flash-lite": "gemini-3.1-flash-lite",
-    # Historical modes that are no longer advertised by Gemini's current picker.
-    "gemini-web-auto": "gemini-3.5-flash",
-    "gemini-web-dynamic-thinking": "gemini-3.5-flash",
+# Compatibility view for integrations that imported the old constant directly.
+# Runtime discovery and request resolution use ModelCatalog instead.
+MODELS: dict[str, ModelSpec] = {model.id: model for model in FALLBACK_MODELS}
+
+MODEL_ALIASES: dict[str, ModelMode] = {
+    "gemini-web-fast": ModelMode.FAST,
+    "gemini-web-thinking": ModelMode.THINKING,
+    "gemini-web-pro": ModelMode.PRO,
+    "gemini-web-flash-lite": ModelMode.FLASH_LITE,
+    # Historical names remain stable aliases, not pinned version identifiers.
+    "gemini-web-auto": ModelMode.FAST,
+    "gemini-web-dynamic-thinking": ModelMode.THINKING,
 }
 _ALIAS_DEFAULT_LEVELS: dict[str, int] = {
     "gemini-web-thinking": HIGH_THINKING_LEVEL,
     "gemini-web-dynamic-thinking": HIGH_THINKING_LEVEL,
 }
 
-DEFAULT_MODEL = "gemini-3.5-flash"
-DEFAULT_RESEARCH_MODEL = "gemini-3.1-pro"
+DEFAULT_MODEL = "gemini-web-fast"
+DEFAULT_RESEARCH_MODEL = "gemini-web-pro"
 _THINK_SUFFIX = re.compile(r"^(?P<name>.+)@think=(?P<level>[0-4])$")
+_UPSTREAM_MODEL_ID = re.compile(r"^[0-9a-f]{16}$")
+_MODEL_ID_COMPONENT = re.compile(r"[^a-z0-9.]+")
 
 
-def resolve_model(model_id: str) -> tuple[ModelSpec, int]:
-    match = _THINK_SUFFIX.fullmatch(model_id)
-    thinking_override = int(match.group("level")) if match else None
-    requested_name = match.group("name") if match else model_id
-    name = MODEL_ALIASES.get(requested_name, requested_name)
-    try:
-        spec = MODELS[name]
-    except KeyError as exc:
-        raise ModelNotFoundError(f"Unknown model: {name}") from exc
-    level = (
-        _ALIAS_DEFAULT_LEVELS.get(requested_name, spec.default_thinking_level)
-        if thinking_override is None
-        else thinking_override
+class ModelCatalog:
+    """Thread-safe current-account model catalog with stable family aliases."""
+
+    def __init__(self, fallbacks: tuple[ModelSpec, ...] = FALLBACK_MODELS) -> None:
+        self._fallbacks = fallbacks
+        self._discovered: dict[str, ModelSpec] = {}
+        self._lock = threading.RLock()
+
+    def models(self) -> tuple[ModelSpec, ...]:
+        with self._lock:
+            discovered = tuple(self._discovered.values())
+            covered_modes = {model.mode for model in discovered}
+            fallbacks = tuple(
+                model for model in self._fallbacks if model.mode not in covered_modes
+            )
+            return discovered + fallbacks
+
+    def update(
+        self,
+        discoveries: tuple[DiscoveredModel, ...],
+        *,
+        complete: bool,
+    ) -> tuple[ModelSpec, ...]:
+        if not discoveries:
+            raise ValueError("model discovery must contain at least one model")
+        discovered: dict[str, ModelSpec] = {}
+        upstream_ids: set[str] = set()
+        for item in discoveries:
+            spec = _model_spec_from_discovery(item)
+            if spec.id in discovered:
+                raise ValueError(f"model discovery contains duplicate id: {spec.id}")
+            if item.upstream_model_id in upstream_ids:
+                raise ValueError("model discovery contains duplicate upstream identifiers")
+            discovered[spec.id] = spec
+            upstream_ids.add(item.upstream_model_id)
+        with self._lock:
+            if complete:
+                self._discovered = discovered
+            else:
+                self._discovered.update(discovered)
+            return self.models()
+
+    def resolve(self, model_id: str) -> tuple[ModelSpec, int]:
+        match = _THINK_SUFFIX.fullmatch(model_id)
+        thinking_override = int(match.group("level")) if match else None
+        requested_name = match.group("name") if match else model_id
+        alias_mode = MODEL_ALIASES.get(requested_name)
+        models = self.models()
+        if alias_mode is None:
+            spec = next((model for model in models if model.id == requested_name), None)
+        else:
+            spec = next((model for model in models if model.mode is alias_mode), None)
+        if spec is None:
+            raise ModelNotFoundError(f"Unknown model: {requested_name}")
+        level = (
+            _ALIAS_DEFAULT_LEVELS.get(requested_name, spec.default_thinking_level)
+            if thinking_override is None
+            else thinking_override
+        )
+        return spec, level
+
+
+DEFAULT_MODEL_CATALOG = ModelCatalog()
+
+
+def resolve_model(
+    model_id: str,
+    catalog: ModelCatalog = DEFAULT_MODEL_CATALOG,
+) -> tuple[ModelSpec, int]:
+    return catalog.resolve(model_id)
+
+
+def normalize_discovered_model_id(display_name: str) -> str:
+    name = display_name.strip().lower()
+    if name.startswith("gemini "):
+        name = name.removeprefix("gemini ")
+    component = _MODEL_ID_COMPONENT.sub("-", name).strip("-")
+    if not component or len(component) > 96:
+        raise ValueError("model display name cannot be normalized safely")
+    return f"gemini-{component}"
+
+
+def _model_spec_from_discovery(model: DiscoveredModel) -> ModelSpec:
+    if not _UPSTREAM_MODEL_ID.fullmatch(model.upstream_model_id):
+        raise ValueError("upstream model id must be 16 lowercase hexadecimal characters")
+    display_name = model.display_name.strip()
+    description = model.description.strip()
+    if not display_name or len(display_name) > 80:
+        raise ValueError("model display name must contain 1 through 80 characters")
+    if len(description) > 240:
+        raise ValueError("model description must contain at most 240 characters")
+    if any(ord(character) < 32 for character in display_name + description):
+        raise ValueError("model metadata must not contain control characters")
+    lowered = display_name.lower()
+    if "flash-lite" in lowered or "flash lite" in lowered:
+        mode = ModelMode.FLASH_LITE
+    elif "thinking" in lowered:
+        mode = ModelMode.THINKING
+    elif "pro" in lowered:
+        mode = ModelMode.PRO
+    elif "flash" in lowered:
+        mode = ModelMode.FAST
+    else:
+        mode = ModelMode.AUTO
+    default_level = (
+        HIGH_THINKING_LEVEL if mode is ModelMode.THINKING else LOW_THINKING_LEVEL
     )
-    return spec, level
+    return ModelSpec(
+        id=normalize_discovered_model_id(display_name),
+        mode=mode,
+        default_thinking_level=default_level,
+        display_name=display_name,
+        description=description or "Available in the current Gemini Web model selector",
+        upstream_model_id=model.upstream_model_id,
+        supports_deep_research=mode is ModelMode.PRO,
+    )
 
 
 def resolve_thinking_level(
@@ -154,10 +269,11 @@ def resolve_research_model(
     *,
     extended_thinking: bool | None = None,
     thinking_level: int | None = None,
+    catalog: ModelCatalog = DEFAULT_MODEL_CATALOG,
 ) -> tuple[ModelSpec, int]:
     """Resolve the currently verified Gemini Web Deep Research combination."""
 
-    spec, model_level = resolve_model(model_id)
+    spec, model_level = resolve_model(model_id, catalog)
     if extended_thinking is None and thinking_level is None:
         extended_thinking = True
     resolved_level = resolve_thinking_level(
@@ -167,8 +283,8 @@ def resolve_research_model(
     )
     if not spec.supports_deep_research or resolved_level != HIGH_THINKING_LEVEL:
         raise ValueError(
-            "Deep Research currently requires model='gemini-3.1-pro' with "
-            "extended_thinking=true"
+            "Deep Research currently requires a Pro model from the Gemini Web "
+            "selector with extended_thinking=true"
         )
     return spec, resolved_level
 

@@ -11,6 +11,8 @@ from gemini_webapi.models import (
     HIGH_THINKING_LEVEL,
     LOW_THINKING_LEVEL,
     ConversationState,
+    DiscoveredModel,
+    ModelCatalog,
     ModelMode,
     ResearchStatus,
     resolve_model,
@@ -29,16 +31,34 @@ UPSTREAM_RESEARCH_ID = "123e4567-e89b-12d3-a456-426614174000"
 
 class ModelAndThinkingTests(unittest.TestCase):
     def test_current_picker_names_map_to_independent_base_modes(self) -> None:
+        catalog = ModelCatalog()
+        catalog.update(
+            (
+                DiscoveredModel("3.6 Flash", "All-around help", "fbb127bbb056c959"),
+                DiscoveredModel(
+                    "3.6 Thinking",
+                    "Solves complex problems",
+                    "5bf011840784117a",
+                ),
+                DiscoveredModel("3.1 Pro", "Advanced math & code", "9d8ca3786ebdfbea"),
+            ),
+            complete=True,
+        )
         expected = {
-            "gemini-3.1-flash-lite": ModelMode.FLASH_LITE,
-            "gemini-3.5-flash": ModelMode.FAST,
+            "gemini-3.6-flash": ModelMode.FAST,
+            "gemini-3.6-thinking": ModelMode.THINKING,
             "gemini-3.1-pro": ModelMode.PRO,
         }
         for model_id, mode in expected.items():
             with self.subTest(model_id=model_id):
-                spec, default_level = resolve_model(model_id)
+                spec, default_level = resolve_model(model_id, catalog)
                 self.assertEqual(spec.mode, mode)
-                self.assertEqual(default_level, LOW_THINKING_LEVEL)
+                expected_level = (
+                    HIGH_THINKING_LEVEL
+                    if mode is ModelMode.THINKING
+                    else LOW_THINKING_LEVEL
+                )
+                self.assertEqual(default_level, expected_level)
                 self.assertEqual(
                     resolve_thinking_level(
                         default_level, extended_thinking=True
@@ -59,10 +79,10 @@ class ModelAndThinkingTests(unittest.TestCase):
             Settings(cookie_header="SID=synthetic"),
             transport=_ResearchTransport(),  # type: ignore[arg-type]
         )
-        with self.assertRaisesRegex(ValueError, "gemini-3.1-pro"):
+        with self.assertRaisesRegex(ValueError, "Pro model"):
             client.register_research(
                 "Research safely",
-                model="gemini-3.5-flash",
+                model="gemini-web-fast",
                 extended_thinking=True,
                 idempotency_key="unsupported-research-model",
             )
@@ -171,7 +191,7 @@ class DeepResearchLifecycleTests(unittest.TestCase):
     def test_register_plans_and_starts_in_background_then_polls_report(self) -> None:
         registered = self.client.register_research(
             "Research local AI tools",
-            model="gemini-3.1-pro",
+            model="gemini-web-pro",
             extended_thinking=True,
             idempotency_key="local-ai-tools",
         )

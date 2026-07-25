@@ -59,6 +59,7 @@ public struct ModelCapabilities: Codable, Equatable, Sendable {
     public let systemInstruction: Bool
     public let imageInput: Bool
     public let documentInput: Bool
+    public let audioInput: Bool
     public let extendedThinking: Bool
     public let thinkingTiers: [ThinkingTier]
     public let deepResearch: Bool
@@ -71,6 +72,7 @@ public struct ModelCapabilities: Codable, Equatable, Sendable {
         case systemInstruction = "system_instruction"
         case imageInput = "image_input"
         case documentInput = "document_input"
+        case audioInput = "audio_input"
         case extendedThinking = "extended_thinking"
         case thinkingTiers = "thinking_tiers"
         case deepResearch = "deep_research"
@@ -177,7 +179,7 @@ public struct CreateConversationRequest: Sendable {
     public let attachmentIds: [String]
 
     public init(
-        model: String = "gemini-3.5-flash",
+        model: String = "gemini-web-fast",
         extendedThinking: Bool? = nil,
         systemInstruction: String? = nil,
         attachmentIds: [String] = []
@@ -321,7 +323,7 @@ public struct CreateResearchRequest: Sendable {
 
     public init(
         prompt: String,
-        model: String = "gemini-3.1-pro",
+        model: String = "gemini-web-pro",
         extendedThinking: Bool = true,
         sources: [String] = ["google_search"]
     ) {
@@ -384,7 +386,7 @@ public struct CreateChatCompletionRequest: Sendable {
 
     public init(
         messages: [ChatMessage],
-        model: String = "gemini-3.5-flash",
+        model: String = "gemini-web-fast",
         extendedThinking: Bool? = nil
     ) {
         self.messages = messages

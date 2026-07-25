@@ -28,6 +28,7 @@ export interface ModelCapabilities {
   readonly systemInstruction: boolean;
   readonly imageInput: boolean;
   readonly documentInput: boolean;
+  readonly audioInput: boolean;
   readonly extendedThinking: boolean;
   readonly thinkingTiers: readonly ThinkingTier[];
   readonly deepResearch: boolean;

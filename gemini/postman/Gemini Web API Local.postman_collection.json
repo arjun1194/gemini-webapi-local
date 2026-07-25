@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "06dd82f1-8145-4bcf-a477-f9defc50928e",
     "name": "Gemini Web API Local",
-    "description": "Complete request collection for the unofficial, personal-use Gemini Web localhost adapter.\n\nStart the service with `.venv/bin/gemini-webapi serve`, import the companion environment, and select it before sending requests.\n\nThe public model IDs mirror the current Gemini picker: `gemini-3.1-flash-lite`, `gemini-3.5-flash`, and `gemini-3.1-pro`. Set `extended_thinking` to switch the selected model from low to high thinking. Deep Research exposes register, poll, and fetch-response operations; registration handles the upstream plan and one-time start internally.\n\nCookies, private upload references, XSRF tokens, and upstream conversation identifiers are never sent to Postman; Postman talks only to `127.0.0.1`.",
+    "description": "Complete request collection for the unofficial, personal-use Gemini Web localhost adapter.\n\nStart the service with `.venv/bin/gemini-webapi serve`, import the companion environment, and select it before sending requests.\n\nModel discovery mirrors the current Gemini picker through the Chrome companion; use the stable `gemini-web-fast`, `gemini-web-thinking`, and `gemini-web-pro` aliases for latest-family routing. Set `extended_thinking` to switch the selected model from low to high thinking. Deep Research exposes register, poll, and fetch-response operations; registration handles the upstream plan and one-time start internally.\n\nCookies, private upload references, XSRF tokens, and upstream conversation identifiers are never sent to Postman; Postman talks only to `127.0.0.1`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -43,7 +43,7 @@
     },
     {
       "key": "model",
-      "value": "gemini-3.5-flash",
+      "value": "gemini-web-fast",
       "type": "string"
     },
     {
@@ -149,7 +149,7 @@
                   "  const body = pm.response.json();",
                   "  pm.expect(body.object).to.eql('list');",
                   "  pm.expect(body.data).to.be.an('array').that.is.not.empty;",
-                  "  pm.expect(body.data.map(model => model.id)).to.include.members(['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-pro']);",
+                  "  pm.expect(body.data.every(model => typeof model.id === 'string' && model.id.length > 0)).to.eql(true);",
                   "});"
                 ]
               }
@@ -168,7 +168,7 @@
                 "models"
               ]
             },
-            "description": "Lists stable local model aliases in OpenAI's model-list shape. This request does not call Gemini generation."
+            "description": "Lists the current website-backed model catalog in OpenAI's model-list shape. This request does not call Gemini generation."
           },
           "response": []
         },
@@ -605,7 +605,7 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                {"key":"file","type":"file","src":[],"description":"Select a PNG, JPEG, WebP, PDF, TXT, Markdown, or DOCX file."},
+                {"key":"file","type":"file","src":[],"description":"Select a PNG, JPEG, WebP, PDF, TXT, Markdown, DOCX, RIFF/WAVE, or FLAC file."},
                 {"key":"reusable","value":"false","type":"text","description":"false binds cleanup to its owning conversation; true keeps it until explicit deletion or expiry."}
               ]
             },
@@ -731,7 +731,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"prompt\": \"Research the practical impact of affordable local AI tools and cite primary sources.\",\n  \"model\": \"gemini-3.1-pro\",\n  \"extended_thinking\": true,\n  \"sources\": [\"google_search\"]\n}",
+              "raw": "{\n  \"prompt\": \"Research the practical impact of affordable local AI tools and cite primary sources.\",\n  \"model\": \"gemini-web-pro\",\n  \"extended_thinking\": true,\n  \"sources\": [\"google_search\"]\n}",
               "options": {"raw":{"language":"json"}}
             },
             "url": {

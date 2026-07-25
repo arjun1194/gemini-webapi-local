@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import secrets
 
-from .config import CookieMaterial, parse_cookie_text
+from .config import CookieMaterial, default_runtime_directory, parse_cookie_text
 from .errors import ConfigurationError
 
 
@@ -67,13 +67,18 @@ def parse_sync_payload(payload: object) -> CookieMaterial:
 
 def setup_chrome_sync(
     *,
-    extension_directory: Path = DEFAULT_EXTENSION_DIRECTORY,
-    token_path: Path = DEFAULT_SYNC_TOKEN_PATH,
+    extension_directory: Path | None = None,
+    token_path: Path | None = None,
     replace: bool = False,
     port: int = 8787,
 ) -> ChromeSyncSetup:
     """Create the private pairing files consumed by the server and extension."""
 
+    runtime_directory = default_runtime_directory()
+    extension_directory = extension_directory or (
+        runtime_directory / DEFAULT_EXTENSION_DIRECTORY
+    )
+    token_path = token_path or (runtime_directory / DEFAULT_SYNC_TOKEN_PATH)
     extension_directory = extension_directory.expanduser().resolve()
     token_path = token_path.expanduser().resolve()
     config_path = extension_directory / "config.js"

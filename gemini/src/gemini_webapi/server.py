@@ -22,6 +22,7 @@ from .cookie_sync import (
     SYNC_HEADER,
     SYNC_HEADER_VALUE,
 )
+from .diagnostic_app import load_diagnostic_asset, TEST_APP_ROOT
 from .errors import (
     FileTooLargeError,
     GeminiWebError,
@@ -30,8 +31,8 @@ from .errors import (
     PublicAPIError,
     UpstreamError,
 )
+from .model_sync import parse_model_sync_payload
 from .models import (
-    MODELS,
     ConversationInfo,
     DEFAULT_MODEL,
     DEFAULT_RESEARCH_MODEL,
@@ -113,6 +114,13 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
+        if path in {"/test", "/test-app"}:
+            self._redirect(TEST_APP_ROOT)
+            return
+        diagnostic_asset = load_diagnostic_asset(path)
+        if diagnostic_asset is not None:
+            self._asset(diagnostic_asset.content, diagnostic_asset.content_type)
+            return
         if path == "/health":
             self._json(
                 HTTPStatus.OK,
@@ -130,6 +138,7 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
         if path in {"/v1/models", "/v1beta/models"}:
             if not self._authorized():
                 return
+            models = self.api_server.client.list_model_specs()
             if path == "/v1/models":
                 data = [
                     {
@@ -139,7 +148,7 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
                         "owned_by": "gemini-web-unofficial",
                         "capabilities": _capabilities_dict(model.capabilities),
                     }
-                    for model in MODELS.values()
+                    for model in models
                 ]
                 self._json(HTTPStatus.OK, {"object": "list", "data": data})
             else:
@@ -159,7 +168,7 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
                                     model.capabilities
                                 ),
                             }
-                            for model in MODELS.values()
+                            for model in models
                         ]
                     },
                 )
@@ -206,6 +215,9 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/internal/session/cookies":
             self._sync_cookies()
+            return
+        if path == "/internal/session/models":
+            self._sync_models()
             return
         if not self._authorized():
             return
@@ -254,6 +266,34 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
             self._error(status, "upstream_error", str(exc))
         except GeminiWebError as exc:
             self._error(HTTPStatus.BAD_GATEWAY, "gemini_web_error", str(exc))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            self._error(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Unexpected local server error",
+            )
+
+    def do_PATCH(self) -> None:
+        path = urlsplit(self.path).path
+        if not self._authorized():
+            return
+        try:
+            conversation_match = _CONVERSATION_RESOURCE.fullmatch(path)
+            if not conversation_match:
+                self._error(HTTPStatus.NOT_FOUND, "route_not_found", "Route not found")
+                return
+            self._update_conversation(
+                self._read_json_body(),
+                conversation_id=conversation_match.group("conversation_id"),
+            )
+        except ValueError as exc:
+            self._error(HTTPStatus.BAD_REQUEST, "invalid_request_error", str(exc))
+        except ModelNotFoundError as exc:
+            self._error(HTTPStatus.NOT_FOUND, "model_not_found", str(exc))
+        except PublicAPIError as exc:
+            self._public_error(exc)
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception:
@@ -325,6 +365,34 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
                 "Unexpected local server error",
             )
 
+    def _sync_models(self) -> None:
+        if not self._cookie_sync_authorized():
+            return
+        try:
+            sync = parse_model_sync_payload(self._read_json_body())
+            models = self.api_server.client.update_model_catalog(
+                sync.models,
+                complete=sync.complete,
+            )
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "modelCount": len(models),
+                    "catalog": "replaced" if sync.complete else "merged",
+                },
+            )
+        except ValueError as exc:
+            self._error(HTTPStatus.BAD_REQUEST, "invalid_model_sync", str(exc))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            self._error(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Unexpected local server error",
+            )
+
     def _upload_file(self) -> None:
         body = self._read_body(
             max_bytes=self.api_server.settings.max_file_bytes + 131_072
@@ -369,6 +437,35 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
         )
         self._json(HTTPStatus.CREATED, _conversation_dict(conversation.info))
 
+    def _update_conversation(self, body: object, *, conversation_id: str) -> None:
+        if not isinstance(body, dict):
+            raise ValueError("request body must be an object")
+        allowed = {"model", "extended_thinking", "thinking_level"}
+        unexpected = set(body) - allowed
+        if unexpected:
+            raise ValueError(
+                "unsupported conversation update fields: "
+                + ", ".join(sorted(unexpected))
+            )
+        model = body.get("model")
+        extended_thinking = body.get("extended_thinking")
+        thinking_level = body.get("thinking_level")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("model must be a non-empty string")
+        if extended_thinking is not None and not isinstance(extended_thinking, bool):
+            raise ValueError("extended_thinking must be a boolean")
+        if thinking_level is not None and (
+            isinstance(thinking_level, bool) or not isinstance(thinking_level, int)
+        ):
+            raise ValueError("thinking_level must be an integer from 0 through 4")
+        info = self.api_server.client.update_conversation_model(
+            conversation_id,
+            model=model,
+            extended_thinking=extended_thinking,
+            thinking_level=thinking_level,
+        )
+        self._json(HTTPStatus.OK, _conversation_dict(info))
+
     def _conversation_message(self, body: object, *, conversation_id: str) -> None:
         if not isinstance(body, dict):
             raise ValueError("request body must be an object")
@@ -378,7 +475,7 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
             or "extended_thinking" in body
         ):
             raise InvalidConversationStateError(
-                "Model and thinking mode are fixed when a conversation is created"
+                "Change the conversation model before sending the next message"
             )
         content = _content_parts(body.get("content"))
         attachment_ids = _string_array(body.get("attachment_ids", []), "attachment_ids")
@@ -795,6 +892,29 @@ class GeminiAPIHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _asset(self, content: bytes, content_type: str) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; connect-src 'self'; img-src 'self' data:; "
+            "script-src 'self'; style-src 'self'; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'",
+        )
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _redirect(self, location: str) -> None:
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def _error(self, status: HTTPStatus, kind: str, message: str) -> None:
         self._json(
             status,
@@ -955,6 +1075,7 @@ def _capabilities_dict(capabilities: ModelCapabilities) -> dict[str, object]:
         "system_instruction": capabilities.system_instruction,
         "image_input": capabilities.image_input,
         "document_input": capabilities.document_input,
+        "audio_input": capabilities.audio_input,
         "extended_thinking": capabilities.extended_thinking,
         "thinking_tiers": list(capabilities.thinking_tiers),
         "deep_research": capabilities.deep_research,

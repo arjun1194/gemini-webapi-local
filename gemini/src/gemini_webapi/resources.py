@@ -51,7 +51,11 @@ _DOCUMENT_MIME_TYPES = {
     "text/plain",
     "text/markdown",
 }
-SUPPORTED_MIME_TYPES = _IMAGE_MIME_TYPES | _DOCUMENT_MIME_TYPES
+_AUDIO_MIME_TYPES = {
+    "audio/flac",
+    "audio/wav",
+}
+SUPPORTED_MIME_TYPES = _IMAGE_MIME_TYPES | _DOCUMENT_MIME_TYPES | _AUDIO_MIME_TYPES
 
 
 @dataclass(slots=True)
@@ -317,6 +321,35 @@ class ResourceRegistry:
         with self._lock:
             self._purge_locked()
             record = self._conversation_record_locked(conversation_id)
+            return record.public(self.settings.conversation_ttl_seconds)
+
+    def update_conversation_model(
+        self,
+        conversation_id: str,
+        *,
+        model: ModelSpec,
+        thinking_level: int,
+    ) -> ConversationInfo:
+        """Atomically change the model used by future turns.
+
+        The opaque upstream conversation state is deliberately retained. A model
+        update is rejected while a turn is in flight so one request cannot be
+        split across two model configurations.
+        """
+        with self._lock:
+            self._purge_locked()
+            record = self._conversation_record_locked(conversation_id)
+            if record.status is ConversationStatus.STATE_UNCERTAIN:
+                raise ConversationStateUncertainError(
+                    "Conversation state is uncertain; delete it before continuing"
+                )
+            if record.turn_lock.locked():
+                raise ConversationBusyError("Conversation has an in-flight generation")
+            if not 0 <= thinking_level <= 4:
+                raise ValueError("thinking_level must be between 0 and 4")
+            record.model = model
+            record.thinking_level = thinking_level
+            record.updated_at = int(self._clock())
             return record.public(self.settings.conversation_ttl_seconds)
 
     def delete_conversation(self, conversation_id: str) -> ConversationInfo:
@@ -631,8 +664,10 @@ class ResourceRegistry:
                 )
             if expected_kind == "image" and record.mime_type not in _IMAGE_MIME_TYPES:
                 raise UnsupportedMediaTypeError("Referenced file is not an image")
-            if expected_kind == "file" and record.mime_type not in _DOCUMENT_MIME_TYPES:
-                raise UnsupportedMediaTypeError("Referenced file is not a document")
+            if expected_kind == "file" and record.mime_type not in (
+                _DOCUMENT_MIME_TYPES | _AUDIO_MIME_TYPES
+            ):
+                raise UnsupportedMediaTypeError("Referenced file is not a supported file")
             records.append(record)
         return records
 
@@ -773,6 +808,10 @@ def detect_media_type(
         detected = (
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
+    elif data.startswith(b"fLaC"):
+        detected = "audio/flac"
+    elif len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        detected = "audio/wav"
     else:
         try:
             decoded = data.decode("utf-8")

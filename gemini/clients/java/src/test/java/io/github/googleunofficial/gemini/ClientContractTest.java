@@ -13,7 +13,7 @@ import io.github.googleunofficial.gemini.GenerationModels.StreamEvent;
 public final class ClientContractTest {
     private static final String CAPABILITIES = """
             {"streaming":true,"stateful_conversation":true,"system_instruction":true,
-            "image_input":true,"document_input":true,"extended_thinking":true,
+            "image_input":true,"document_input":true,"audio_input":true,"extended_thinking":true,
             "thinking_tiers":["low","high"],"deep_research":false,
             "deep_research_account_dependent":true,"thinking_levels":[0,1,2,3,4]}
             """.replace("\n", "");
@@ -35,6 +35,7 @@ public final class ClientContractTest {
         CommonModels.ModelList models = client.listModels();
 
         assert models.data().get(0).id().equals("gemini-3.5-flash");
+        assert models.data().get(0).capabilities().audioInput();
         assert models.data().get(0).capabilities().thinkingLevels().equals(List.of(0, 1, 2, 3, 4));
         assert transport.requests.get(0).headers().get("Authorization").equals("Bearer secret");
     }

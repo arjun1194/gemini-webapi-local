@@ -10,7 +10,7 @@ var client = new GeminiApiClient("http://127.0.0.1:8787", "local");
 var response = client.createChatCompletion(
     new GenerationModels.CreateChatCompletionRequest(
         List.of(new GenerationModels.ChatMessage(MessageRole.USER, "Explain rainbows")),
-        "gemini-3.5-flash",
+        "gemini-web-fast",
         null));
 System.out.println(response.choices().get(0).message().content());
 ```

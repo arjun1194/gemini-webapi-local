@@ -180,37 +180,41 @@ configuration. Do not propagate them into a new product.
 
 ### Models and thinking tiers
 
-Use the public IDs that mirror the labels in the signed-in Gemini picker:
+Treat `GET /v1/models` as authoritative. The Chrome companion derives versioned
+IDs from the rendered signed-in Gemini picker instead of a source-code allowlist.
+The selector verified on 2026-07-23 contained:
 
 | Public model ID | Display label | Intended web mode |
 |---|---|---|
-| `gemini-3.1-flash-lite` | 3.1 Flash-Lite | Fastest answers |
-| `gemini-3.5-flash` | 3.5 Flash | All-around help |
+| `gemini-3.6-flash` | 3.6 Flash | All-around help |
+| `gemini-3.6-thinking` | 3.6 Thinking | Solves complex problems |
 | `gemini-3.1-pro` | 3.1 Pro | Advanced maths and code |
 
-The IDs identify the current web selector, not a guaranteed hidden backend build.
+The stable aliases `gemini-web-fast`, `gemini-web-thinking`, and `gemini-web-pro`
+select the latest discovered family and are safe defaults for long-lived clients.
+Versioned IDs identify the current web selector, not a guaranteed hidden backend build.
 Set `extended_thinking: false` for low/standard thinking or `true` for
 high/extended thinking. Model and thinking tier are independent: every listed base
 model accepts either setting. A stateful conversation fixes both at creation;
 per-turn changes return `409 invalid_conversation_state`.
 
-Historical `gemini-web-*`, `@think=0..4`, and raw `thinking_level` inputs remain
-accepted for compatibility, but they are hidden from discovery and should not be
-used in new applications. Both discovery routes expose `thinking_tiers`,
-`extended_thinking`, and model-specific `deep_research` capabilities; the current
-adapter advertises Deep Research only for the live-verified Pro path.
+`@think=0..4` and raw `thinking_level` inputs remain accepted for compatibility.
+Both discovery routes expose `image_input`, `document_input`, `audio_input`,
+`thinking_tiers`, `extended_thinking`, and model-specific `deep_research`
+capabilities; the current adapter advertises Deep Research only for the
+live-verified Pro path.
 
 ## Recommended integration: stateful multimodal HTTP
 
 Use this lifecycle for a meeting, interview, or any workflow that needs original
-screenshots/documents and follow-up context:
+screenshots, documents, WAV/FLAC audio, and follow-up context:
 
 1. `POST /v1/files` for each original local file.
 2. `POST /v1/conversations` once, with the system instruction and initial document
    IDs.
 3. Reuse the returned opaque `conv_...` ID for every message.
-4. Upload later screenshots, then reference their opaque `file_...` IDs as
-   `input_image` parts.
+4. Upload later screenshots or audio clips, then reference their opaque `file_...`
+   IDs as `input_image` or `input_file` parts.
 5. `DELETE /v1/conversations/{id}` at meeting end. This releases non-reusable
    files; explicitly delete reusable files.
 
@@ -223,9 +227,10 @@ curl http://127.0.0.1:8787/v1/files \
   -F 'reusable=false'
 ```
 
-Supported sniffed content is PNG, JPEG, WebP, PDF, UTF-8 plain text, Markdown, and
-DOCX. The wrapper sends original bytes to Gemini. It does not perform OCR, PDF text
-extraction, document conversion, remote URL fetching, or JSON base64 transport.
+Supported sniffed content is PNG, JPEG, WebP, PDF, UTF-8 plain text, Markdown, DOCX,
+RIFF/WAVE, and FLAC. The wrapper sends original bytes to Gemini. It does not perform
+OCR, PDF text extraction, document or audio conversion, remote URL fetching, or
+JSON base64 transport. MP3, AAC/M4A, Ogg, WebM, and video are not accepted.
 
 Successful upload metadata is safe to persist in application state:
 
@@ -249,7 +254,7 @@ Create the conversation with `POST /v1/conversations`:
 
 ```json
 {
-  "model": "gemini-3.5-flash",
+  "model": "gemini-web-fast",
   "extended_thinking": true,
   "system_instruction": "Answer directly and preserve valid Markdown.",
   "attachment_ids": ["file_..."]
@@ -275,11 +280,19 @@ Send a later screenshot to
 }
 ```
 
-Use `input_file` for PDF, TXT, Markdown, and DOCX references. An attachment that is
-not `ready`, has expired, or is the wrong named kind is rejected; it is never
-silently omitted. The consumer supplies the system instruction only at creation.
-Internally it seeds the first real Gemini turn, and the same upstream conversation
-state carries it forward.
+Use `input_file` for PDF, TXT, Markdown, DOCX, WAV, and FLAC references. Every
+message can include newly uploaded files. A message still requires a non-empty
+`input_text` instruction. An attachment that is not `ready`, has expired, or is the
+wrong named kind is rejected; it is never silently omitted. The consumer supplies
+the system instruction only at creation. Internally it seeds the first real Gemini
+turn, and the same upstream conversation state carries it forward.
+
+When one audio clip must feed two conversations—for example, one transcription
+conversation and one answering conversation—upload it once with `reusable=true`
+and send the same `file_...` ID to both. Reusable files are not released when a
+conversation is deleted, so explicitly `DELETE /v1/files/{file_id}` after both
+turns commit. Each original file is limited to 20 MiB by default; prefer FLAC over
+uncompressed WAV for long answer windows.
 
 Only one turn may be in flight per conversation. A racing request returns `409
 conversation_busy`. Different conversations share the configured global upstream
@@ -311,7 +324,7 @@ curl http://127.0.0.1:8787/v1/research \
   -H 'Content-Type: application/json' \
   -d '{
     "prompt":"Research affordable local AI tools and cite primary sources.",
-    "model":"gemini-3.1-pro",
+    "model":"gemini-web-pro",
     "extended_thinking":true,
     "sources":["google_search"]
   }'
@@ -362,7 +375,7 @@ curl http://127.0.0.1:8787/v1/chat/completions \
   -H 'Authorization: Bearer local' \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "gemini-3.5-flash",
+    "model": "gemini-web-fast",
     "messages": [
       {"role": "system", "content": "Answer clearly and concisely."},
       {"role": "user", "content": "Give me three names for a reading app."}
@@ -381,7 +394,7 @@ Success response:
   "id": "chatcmpl-<generated-id>",
   "object": "chat.completion",
   "created": 1784190000,
-  "model": "gemini-3.5-flash",
+  "model": "gemini-web-fast",
   "choices": [
     {
       "index": 0,
@@ -437,7 +450,7 @@ export class LocalGeminiWebGenerator implements TextGenerator {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gemini-3.5-flash",
+        model: "gemini-web-fast",
         messages: [{ role: "user", content: prompt }],
         stream: false,
       }),
@@ -505,7 +518,7 @@ interrupted message automatically.
 Request:
 
 ```bash
-curl http://127.0.0.1:8787/v1beta/models/gemini-3.5-flash:generateContent \
+curl http://127.0.0.1:8787/v1beta/models/gemini-web-fast:generateContent \
   -H 'Authorization: Bearer local' \
   -H 'Content-Type: application/json' \
   -d '{
@@ -536,7 +549,7 @@ Success response:
       "index": 0
     }
   ],
-  "modelVersion": "gemini-3.5-flash",
+  "modelVersion": "gemini-3.6-flash",
   "xGeminiWebUnofficial": true
 }
 ```
@@ -563,7 +576,7 @@ from gemini_webapi import GeminiClient
 client = GeminiClient()
 response = client.generate(
     "Give me three names for a reading app",
-    model="gemini-3.5-flash",
+    model="gemini-web-fast",
     extended_thinking=False,
 )
 print(response.text)
@@ -575,7 +588,7 @@ client owns their progression:
 ```python
 resume = client.upload_file("resume.pdf")
 chat = client.conversation(
-    model="gemini-3.5-flash",
+    model="gemini-web-fast",
     extended_thinking=True,
     system_instruction="Answer directly and preserve valid Markdown.",
     attachment_ids=[resume.id],
@@ -598,7 +611,7 @@ Deep Research registration is also asynchronous in the SDK:
 ```python
 job = client.register_research(
     "Research affordable local AI tools and cite primary sources",
-    model="gemini-3.1-pro",
+    model="gemini-web-pro",
     extended_thinking=True,
     idempotency_key="affordable-local-ai-001",
 )
@@ -812,8 +825,9 @@ Key source map:
 
 - Unofficial private web protocol; breakage is possible after any Gemini rollout.
 - Personal Google account session only; not a service-account or multi-tenant API.
-- Stateful original PNG/JPEG/WebP/PDF/TXT/Markdown/DOCX input is supported; audio,
-  video, remote URLs, function calling, and structured output are not.
+- Stateful original PNG/JPEG/WebP/PDF/TXT/Markdown/DOCX/WAV/FLAC input is
+  supported. Other audio containers and codecs, video, remote URLs, function
+  calling, and structured output are not.
 - No tool/function calling or structured-output guarantee.
 - No trustworthy input/output token counts.
 - No guaranteed backend model identity.
@@ -833,7 +847,7 @@ Before declaring a new product integration complete:
 - [ ] Run `/health` and distinguish local liveness from upstream readiness.
 - [ ] Run `doctor` or a single explicit live smoke test before product testing.
 - [ ] Create app-owned file, conversation, and generation boundaries.
-- [ ] Upload original screenshots/documents without OCR or local extraction.
+- [ ] Upload original screenshots/documents/WAV/FLAC without OCR or local extraction.
 - [ ] Reuse one opaque conversation ID for the entire meeting.
 - [ ] Delete the conversation and non-reusable files at meeting end.
 - [ ] Keep base URL, local API key, model alias, and timeout in runtime configuration.

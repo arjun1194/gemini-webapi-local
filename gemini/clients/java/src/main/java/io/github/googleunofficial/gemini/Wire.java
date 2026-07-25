@@ -73,6 +73,7 @@ final class Wire {
                 bool(root, "system_instruction"),
                 bool(root, "image_input"),
                 bool(root, "document_input"),
+                bool(root, "audio_input"),
                 bool(root, "extended_thinking"),
                 list(root, "thinking_tiers").stream()
                         .map(item -> ThinkingTier.fromWire(string(item, "thinking_tiers[]")))

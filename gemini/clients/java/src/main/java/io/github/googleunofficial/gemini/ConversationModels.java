@@ -31,7 +31,7 @@ public final class ConversationModels {
             String systemInstruction,
             List<String> attachmentIds) {
         public CreateConversationRequest {
-            model = model == null ? "gemini-3.5-flash" : model;
+            model = model == null ? "gemini-web-fast" : model;
             attachmentIds = attachmentIds == null ? List.of() : List.copyOf(attachmentIds);
         }
     }

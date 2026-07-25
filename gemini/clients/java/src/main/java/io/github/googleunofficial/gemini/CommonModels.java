@@ -40,6 +40,7 @@ public final class CommonModels {
             boolean systemInstruction,
             boolean imageInput,
             boolean documentInput,
+            boolean audioInput,
             boolean extendedThinking,
             List<ThinkingTier> thinkingTiers,
             boolean deepResearch,

@@ -104,7 +104,7 @@ export class GeminiApiClient {
     signal?: AbortSignal,
   ): Promise<Conversation> {
     const body: Record<string, unknown> = {
-      model: request.model ?? "gemini-3.5-flash",
+      model: request.model ?? "gemini-web-fast",
       attachment_ids: request.attachmentIds ?? [],
     };
     put(body, "extended_thinking", request.extendedThinking);
@@ -176,7 +176,7 @@ export class GeminiApiClient {
         "/v1/research",
         {
           prompt: request.prompt,
-          model: request.model ?? "gemini-3.1-pro",
+          model: request.model ?? "gemini-web-pro",
           extended_thinking: request.extendedThinking ?? true,
           sources: request.sources ?? ["google_search"],
         },
@@ -395,7 +395,7 @@ function chatBody(
   stream: boolean,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    model: request.model ?? "gemini-3.5-flash",
+    model: request.model ?? "gemini-web-fast",
     messages: request.messages,
     stream,
   };

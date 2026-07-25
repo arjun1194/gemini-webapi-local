@@ -11,6 +11,8 @@ from gemini_webapi.config import Settings, load_cookie_material, parse_cookie_te
 from gemini_webapi.cookie_sync import parse_sync_payload, setup_chrome_sync
 from gemini_webapi.errors import ConfigurationError
 from gemini_webapi.onboarding import import_cookie_from_clipboard, save_cookie_text
+from curl_cffi import CurlOpt
+from curl_cffi.const import CurlIpResolve
 from gemini_webapi.transport import extract_bootstrap_metadata
 from gemini_webapi.transport import BootstrapPage, GeminiWebTransport
 from gemini_webapi.transport import _build_cookie_jar
@@ -60,6 +62,90 @@ class CookieTests(unittest.TestCase):
         self.assertNotIn("xsrf-secret", rendered)
         self.assertNotIn("api-secret", rendered)
         self.assertNotIn("sync-secret", rendered)
+
+    def test_ip_family_is_explicit_and_validated(self) -> None:
+        with patch.dict("os.environ", {"GEMINI_WEB_IP_FAMILY": "IPv4"}, clear=False):
+            settings = Settings.from_env()
+        self.assertEqual(settings.ip_family, "ipv4")
+        with self.assertRaisesRegex(ConfigurationError, "auto or ipv4"):
+            Settings(cookie_header="SID=value", ip_family="ipv6").validate()
+
+    def test_ip_family_defaults_to_reliable_ipv4(self) -> None:
+        with patch.dict("os.environ", {}, clear=True):
+            settings = Settings(cookie_header="SID=value")
+        self.assertEqual(settings.ip_family, "ipv4")
+
+    def test_ipv4_transport_applies_to_curl_file_uploads(self) -> None:
+        with patch("gemini_webapi.transport.curl_requests.Session") as session:
+            GeminiWebTransport(Settings(cookie_header="SID=value"))
+
+        self.assertEqual(
+            session.call_args.kwargs["curl_options"],
+            {CurlOpt.IPRESOLVE: CurlIpResolve.V4},
+        )
+
+    def test_source_checkout_pairing_is_independent_of_launch_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout = root / "gemini"
+            launch_directory = root / "repository-root"
+            package_file = checkout / "src" / "gemini_webapi" / "config.py"
+            package_file.parent.mkdir(parents=True)
+            package_file.touch()
+            (checkout / "chrome-extension").mkdir()
+            (checkout / "pyproject.toml").touch()
+            (checkout / "secrets").mkdir()
+            (checkout / "secrets" / "gemini-cookie.txt").write_text("SID=source")
+            (checkout / "secrets" / "chrome-sync-token.txt").write_text("s" * 32)
+            (launch_directory / "secrets").mkdir(parents=True)
+            (launch_directory / "secrets" / "gemini-cookie.txt").write_text(
+                "SID=stale"
+            )
+            with (
+                patch.dict("os.environ", {}, clear=True),
+                patch("gemini_webapi.config.__file__", str(package_file)),
+                patch(
+                    "gemini_webapi.config.Path.cwd",
+                    return_value=launch_directory,
+                ),
+            ):
+                settings = Settings.from_env()
+
+            self.assertEqual(
+                settings.cookie_file,
+                (checkout / "secrets" / "gemini-cookie.txt").resolve(),
+            )
+            self.assertIsNotNone(settings.cookie_sync_token)
+
+    def test_paired_source_checkout_can_start_before_first_cookie_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout = root / "gemini"
+            launch_directory = root / "repository-root"
+            package_file = checkout / "src" / "gemini_webapi" / "config.py"
+            package_file.parent.mkdir(parents=True)
+            package_file.touch()
+            (checkout / "chrome-extension").mkdir()
+            (checkout / "pyproject.toml").touch()
+            (checkout / "secrets").mkdir()
+            (checkout / "secrets" / "chrome-sync-token.txt").write_text("s" * 32)
+            launch_directory.mkdir()
+            with (
+                patch.dict("os.environ", {}, clear=True),
+                patch("gemini_webapi.config.__file__", str(package_file)),
+                patch(
+                    "gemini_webapi.config.Path.cwd",
+                    return_value=launch_directory,
+                ),
+            ):
+                settings = Settings.from_env()
+
+            self.assertEqual(
+                settings.cookie_file,
+                (checkout / "secrets" / "gemini-cookie.txt").resolve(),
+            )
+            self.assertFalse(settings.cookie_file.exists())
+            self.assertIsNotNone(settings.cookie_sync_token)
 
     def test_paired_server_can_start_before_first_cookie_sync(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -184,6 +270,35 @@ class CookieOnboardingTests(unittest.TestCase):
             self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
             self.assertIn("127.0.0.1:9999", config_path.read_text())
             self.assertNotIn(token_path.read_text().strip(), repr(setup))
+
+    def test_chrome_sync_setup_uses_source_checkout_outside_project_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout = root / "gemini"
+            launch_directory = root / "repository-root"
+            package_file = checkout / "src" / "gemini_webapi" / "config.py"
+            package_file.parent.mkdir(parents=True)
+            package_file.touch()
+            (checkout / "chrome-extension").mkdir()
+            (checkout / "pyproject.toml").touch()
+            launch_directory.mkdir()
+            with (
+                patch("gemini_webapi.config.__file__", str(package_file)),
+                patch(
+                    "gemini_webapi.config.Path.cwd",
+                    return_value=launch_directory,
+                ),
+            ):
+                setup = setup_chrome_sync()
+
+            self.assertEqual(
+                setup.extension_directory,
+                (checkout / "chrome-extension").resolve(),
+            )
+            self.assertEqual(
+                setup.token_path,
+                (checkout / "secrets" / "chrome-sync-token.txt").resolve(),
+            )
 
     def test_transport_replacement_persists_and_reloads_cookie_jar(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

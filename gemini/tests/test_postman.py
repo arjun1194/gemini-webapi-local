@@ -79,7 +79,7 @@ class PostmanCollectionTests(unittest.TestCase):
     def test_every_json_request_body_resolves_to_valid_json(self) -> None:
         replacements = {
             "{{prompt_json}}": '"test prompt"',
-            "{{model}}": "gemini-3.5-flash",
+            "{{model}}": "gemini-web-fast",
             "{{thinking_level}}": "2",
             "{{extended_thinking}}": "false",
         }
@@ -95,7 +95,7 @@ class PostmanCollectionTests(unittest.TestCase):
     def test_environment_has_safe_local_defaults(self) -> None:
         values = {entry["key"]: entry["value"] for entry in self.environment["values"]}
         self.assertEqual(values["base_url"], "http://127.0.0.1:8787")
-        self.assertEqual(values["model"], "gemini-3.5-flash")
+        self.assertEqual(values["model"], "gemini-web-fast")
         self.assertNotIn("cookie", values)
         self.assertNotIn("xsrf_token", values)
         self.assertIn("file_id", values)

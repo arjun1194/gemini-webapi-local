@@ -26,6 +26,8 @@ from .models import (
     InputFile,
     InputImage,
     InputText,
+    DiscoveredModel,
+    ModelCatalog,
     ModelSpec,
     ParsedSnapshot,
     ResearchInfo,
@@ -70,10 +72,12 @@ class GeminiClient:
         *,
         transport: GeminiWebTransport | None = None,
         resources: ResourceRegistry | None = None,
+        model_catalog: ModelCatalog | None = None,
     ) -> None:
         self.settings = settings or Settings.from_env()
         self.transport = transport or GeminiWebTransport(self.settings)
         self.resources = resources or ResourceRegistry(self.settings)
+        self.model_catalog = model_catalog or ModelCatalog()
         self._capacity = threading.BoundedSemaphore(self.settings.max_concurrency)
         self._research_registration_lock = threading.Lock()
 
@@ -86,7 +90,7 @@ class GeminiClient:
         extended_thinking: bool | None = None,
         thinking_level: int | None = None,
     ) -> GeminiResponse:
-        spec, model_level = resolve_model(model)
+        spec, model_level = resolve_model(model, self.model_catalog)
         resolved_level = resolve_thinking_level(
             model_level,
             extended_thinking=extended_thinking,
@@ -110,7 +114,7 @@ class GeminiClient:
         extended_thinking: bool | None = None,
         thinking_level: int | None = None,
     ) -> Iterator[StreamEvent]:
-        spec, model_level = resolve_model(model)
+        spec, model_level = resolve_model(model, self.model_catalog)
         resolved_level = resolve_thinking_level(
             model_level,
             extended_thinking=extended_thinking,
@@ -202,7 +206,7 @@ class GeminiClient:
         system_instruction: str | None = None,
         attachment_ids: Iterable[str] = (),
     ) -> "GeminiConversation":
-        spec, model_thinking_level = resolve_model(model)
+        spec, model_thinking_level = resolve_model(model, self.model_catalog)
         resolved_thinking_level = resolve_thinking_level(
             model_thinking_level,
             extended_thinking=extended_thinking,
@@ -219,6 +223,26 @@ class GeminiClient:
 
     def get_conversation(self, conversation_id: str) -> ConversationInfo:
         return self.resources.get_conversation(conversation_id)
+
+    def update_conversation_model(
+        self,
+        conversation_id: str,
+        *,
+        model: str,
+        extended_thinking: bool | None = None,
+        thinking_level: int | None = None,
+    ) -> ConversationInfo:
+        spec, model_thinking_level = resolve_model(model, self.model_catalog)
+        resolved_thinking_level = resolve_thinking_level(
+            model_thinking_level,
+            extended_thinking=extended_thinking,
+            thinking_level=thinking_level,
+        )
+        return self.resources.update_conversation_model(
+            conversation_id,
+            model=spec,
+            thinking_level=resolved_thinking_level,
+        )
 
     def delete_conversation(self, conversation_id: str) -> ConversationInfo:
         return self.resources.delete_conversation(conversation_id)
@@ -237,6 +261,7 @@ class GeminiClient:
             model,
             extended_thinking=extended_thinking,
             thinking_level=thinking_level,
+            catalog=self.model_catalog,
         )
         # Mirrors the web client's best-effort activity/preflight calls. The
         # generation request remains the authoritative entitlement check.
@@ -330,6 +355,7 @@ class GeminiClient:
             model,
             extended_thinking=extended_thinking,
             thinking_level=thinking_level,
+            catalog=self.model_catalog,
         )
         # One lock covers lookup through commit so concurrent requests using the
         # same key cannot both cross the non-idempotent upstream boundary.
@@ -583,6 +609,21 @@ class GeminiClient:
 
         return events()
 
+    def list_model_specs(self) -> tuple[ModelSpec, ...]:
+        """Return the current website-backed catalog without probing generation."""
+
+        return self.model_catalog.models()
+
+    def update_model_catalog(
+        self,
+        models: tuple[DiscoveredModel, ...],
+        *,
+        complete: bool,
+    ) -> tuple[ModelSpec, ...]:
+        """Merge or replace selector models captured by the Chrome companion."""
+
+        return self.model_catalog.update(models, complete=complete)
+
     def replace_cookies(self, cookie_header: str) -> int:
         """Replace cookies only while no generation is using the upstream session."""
 
@@ -737,6 +778,20 @@ class GeminiConversation:
     @property
     def model(self) -> str:
         return self.info.model
+
+    def update_model(
+        self,
+        model: str,
+        *,
+        extended_thinking: bool | None = None,
+        thinking_level: int | None = None,
+    ) -> ConversationInfo:
+        return self._client.update_conversation_model(
+            self.id,
+            model=model,
+            extended_thinking=extended_thinking,
+            thinking_level=thinking_level,
+        )
 
     def send(
         self,

@@ -39,6 +39,7 @@ func modelsDecode() async throws {
                     "system_instruction": true,
                     "image_input": true,
                     "document_input": true,
+                    "audio_input": true,
                     "extended_thinking": true,
                     "thinking_tiers": ["low", "high"],
                     "deep_research": false,
@@ -53,6 +54,7 @@ func modelsDecode() async throws {
     let models = try await client.listModels()
 
     #expect(models.data[0].id == "gemini-3.5-flash")
+    #expect(models.data[0].capabilities.audioInput)
     #expect(models.data[0].capabilities.thinkingLevels == [0, 1, 2, 3, 4])
     #expect(transport.requests[0].headers["Authorization"] == "Bearer secret")
 }

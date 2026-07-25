@@ -3,12 +3,55 @@ import { SYNC_ENDPOINT, SYNC_TOKEN } from "./config.js";
 const TARGET_URL = "https://gemini.google.com/app";
 const TARGET_PATTERN = "https://gemini.google.com/*";
 const SYNC_SOURCE = "gemini-webapi-chrome";
+const MODEL_SYNC_ENDPOINT = SYNC_ENDPOINT.replace(/\/cookies$/, "/models");
 const STATUS_KEY = "syncStatus";
 const FINGERPRINT_KEY = "lastCookieFingerprint";
+const SYNC_DEBOUNCE_MS = 750;
+const SYNC_MAX_WAIT_MS = 5000;
 
 let queuedCookieHeader = null;
 let activeDrain = null;
+let drainTimer = null;
+let firstQueuedAt = null;
 let lastCookieFingerprint = null;
+let pairingBlocked = false;
+
+class LocalSyncError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "LocalSyncError";
+    this.status = status;
+  }
+}
+
+function rejectIfPairingBlocked() {
+  if (pairingBlocked) {
+    throw new LocalSyncError(
+      "Local API pairing was rejected. Correct the server pairing, then choose Open or refresh Gemini to retry once.",
+      401
+    );
+  }
+}
+
+function rejectResponse(operation, response) {
+  if (response.status === 401 || response.status === 403) {
+    pairingBlocked = true;
+    queuedCookieHeader = null;
+    firstQueuedAt = null;
+    if (drainTimer !== null) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+  }
+  const pairingHelp =
+    response.status === 401 || response.status === 403
+      ? " The running server and this extension are not using the same pairing. Restart the paired server, or reload the extension from that server's matching chrome-extension folder."
+      : "";
+  throw new LocalSyncError(
+    `Local API rejected ${operation} (HTTP ${response.status}).${pairingHelp}`,
+    response.status
+  );
+}
 
 function cookieRecords(cookieHeader) {
   return cookieHeader
@@ -37,6 +80,7 @@ async function fingerprint(value) {
 }
 
 async function syncCapturedHeader(cookieHeader) {
+  rejectIfPairingBlocked();
   const cookies = cookieRecords(cookieHeader);
   if (cookies.length === 0) {
     return;
@@ -68,9 +112,10 @@ async function syncCapturedHeader(cookieHeader) {
     })
   });
   if (!response.ok) {
-    throw new Error(`Local API rejected cookie sync (HTTP ${response.status}).`);
+    rejectResponse("cookie sync", response);
   }
 
+  pairingBlocked = false;
   lastCookieFingerprint = currentFingerprint;
   const status = {
     ok: true,
@@ -86,6 +131,33 @@ async function syncCapturedHeader(cookieHeader) {
   await setBadge("success");
 }
 
+async function syncDiscoveredModels(payload, sender) {
+  rejectIfPairingBlocked();
+  if (
+    !sender?.tab?.url?.startsWith(TARGET_PATTERN.slice(0, -1)) ||
+    payload?.source !== SYNC_SOURCE ||
+    payload?.targetUrl !== TARGET_URL
+  ) {
+    throw new Error("Model discovery must originate from Gemini Web.");
+  }
+  const response = await fetch(MODEL_SYNC_ENDPOINT, {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    headers: {
+      "Authorization": `Bearer ${SYNC_TOKEN}`,
+      "Content-Type": "application/json",
+      "X-Gemini-Cookie-Sync": "1"
+    },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    rejectResponse("model sync", response);
+  }
+  pairingBlocked = false;
+  return response.json();
+}
+
 async function recordFailure(error) {
   const message = error instanceof Error ? error.message : "Cookie sync failed.";
   const status = {
@@ -99,27 +171,53 @@ async function recordFailure(error) {
   await setBadge("error");
 }
 
-function queueCapturedHeader(cookieHeader) {
-  queuedCookieHeader = cookieHeader;
-  if (activeDrain) {
+function scheduleDrain() {
+  if (pairingBlocked || activeDrain || queuedCookieHeader === null) {
     return;
   }
+  const now = Date.now();
+  if (firstQueuedAt === null) {
+    firstQueuedAt = now;
+  }
+  const maxWaitRemaining = Math.max(0, SYNC_MAX_WAIT_MS - (now - firstQueuedAt));
+  const delay = Math.min(SYNC_DEBOUNCE_MS, maxWaitRemaining);
+  if (drainTimer !== null) {
+    clearTimeout(drainTimer);
+  }
+  drainTimer = setTimeout(() => {
+    drainTimer = null;
+    void drainCapturedHeader();
+  }, delay);
+}
+
+function queueCapturedHeader(cookieHeader) {
+  if (pairingBlocked) {
+    return;
+  }
+  queuedCookieHeader = cookieHeader;
+  scheduleDrain();
+}
+
+async function drainCapturedHeader() {
+  if (pairingBlocked || activeDrain || queuedCookieHeader === null) {
+    return;
+  }
+  const nextHeader = queuedCookieHeader;
+  queuedCookieHeader = null;
+  firstQueuedAt = null;
   activeDrain = (async () => {
-    while (queuedCookieHeader !== null) {
-      const nextHeader = queuedCookieHeader;
-      queuedCookieHeader = null;
-      try {
-        await syncCapturedHeader(nextHeader);
-      } catch (error) {
-        await recordFailure(error);
-      }
+    try {
+      await syncCapturedHeader(nextHeader);
+    } catch (error) {
+      await recordFailure(error);
     }
   })().finally(() => {
     activeDrain = null;
     if (queuedCookieHeader !== null) {
-      queueCapturedHeader(queuedCookieHeader);
+      scheduleDrain();
     }
   });
+  await activeDrain;
 }
 
 async function setBadge(state) {
@@ -134,6 +232,13 @@ async function setBadge(state) {
 }
 
 async function openGeminiForCapture() {
+  pairingBlocked = false;
+  queuedCookieHeader = null;
+  firstQueuedAt = null;
+  if (drainTimer !== null) {
+    clearTimeout(drainTimer);
+    drainTimer = null;
+  }
   const status = {
     ok: null,
     state: "waiting",
@@ -183,16 +288,24 @@ chrome.runtime.onInstalled.addListener(() => {
   void setBadge("waiting");
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== "sync-now") {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  let operation;
+  if (message?.type === "sync-now") {
+    operation = openGeminiForCapture().then((status) => ({ ok: true, status }));
+  } else if (message?.type === "models-discovered") {
+    operation = syncDiscoveredModels(message.payload, sender).then((result) => ({
+      ok: true,
+      result
+    }));
+  } else {
     return false;
   }
-  openGeminiForCapture()
-    .then((status) => sendResponse({ ok: true, status }))
+  operation
+    .then(sendResponse)
     .catch((error) =>
       sendResponse({
         ok: false,
-        error: error instanceof Error ? error.message : "Could not open Gemini."
+        error: error instanceof Error ? error.message : "Local sync failed."
       })
     );
   return true;

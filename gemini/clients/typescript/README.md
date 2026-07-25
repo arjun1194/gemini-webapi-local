@@ -9,7 +9,7 @@ import { GeminiApiClient } from "@google-unofficial-apis/gemini-local-client";
 
 const client = new GeminiApiClient({ apiKey: "local" });
 const response = await client.createChatCompletion({
-  model: "gemini-3.5-flash",
+  model: "gemini-web-fast",
   messages: [{ role: "user", content: "Explain rainbows simply" }],
 });
 console.log(response.choices[0]?.message.content);

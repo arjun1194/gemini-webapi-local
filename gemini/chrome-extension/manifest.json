@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Gemini Web API Cookie Sync",
-  "version": "1.1.0",
-  "description": "Keeps your localhost Gemini Web API session aligned with Chrome.",
+  "version": "1.2.0",
+  "description": "Keeps your localhost Gemini Web API session and model catalog aligned with Chrome.",
   "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "https://gemini.google.com/*",
@@ -12,8 +12,15 @@
     "service_worker": "service-worker.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["model-sync.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
-    "default_title": "Gemini cookie sync",
+    "default_title": "Gemini local sync",
     "default_popup": "popup.html"
   }
 }

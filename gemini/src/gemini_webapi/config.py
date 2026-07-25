@@ -14,6 +14,27 @@ from .errors import ConfigurationError
 
 
 _COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+_DEFAULT_COOKIE_PATH = Path("secrets/gemini-cookie.txt")
+_DEFAULT_SYNC_TOKEN_PATH = Path("secrets/chrome-sync-token.txt")
+
+
+def default_runtime_directory() -> Path:
+    """Locate the paired runtime files without depending on the launch directory."""
+
+    working_directory = Path.cwd().resolve()
+    if (working_directory / "chrome-extension").is_dir():
+        return working_directory
+
+    try:
+        source_checkout = Path(__file__).resolve().parents[2]
+    except IndexError:
+        return working_directory
+    if (
+        (source_checkout / "pyproject.toml").is_file()
+        and (source_checkout / "chrome-extension").is_dir()
+    ):
+        return source_checkout
+    return working_directory
 
 
 def _optional_text(value: str | None) -> str | None:
@@ -66,6 +87,7 @@ class Settings:
     bootstrap_ttl_seconds: float = 300.0
     max_concurrency: int = 1
     proxy_url: str | None = None
+    ip_family: str = "ipv4"
     language: str = "en"
     max_file_bytes: int = 20 * 1024 * 1024
     max_total_file_bytes: int = 64 * 1024 * 1024
@@ -78,6 +100,9 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        runtime_directory = default_runtime_directory()
+        default_cookie_file = runtime_directory / _DEFAULT_COOKIE_PATH
+        default_sync_token_file = runtime_directory / _DEFAULT_SYNC_TOKEN_PATH
         cookie_file = _optional_text(os.environ.get("GEMINI_WEB_COOKIE_FILE"))
         cookie_header = _optional_text(os.environ.get("GEMINI_WEB_COOKIE"))
         if cookie_file and cookie_header:
@@ -85,14 +110,12 @@ class Settings:
                 "Set only one of GEMINI_WEB_COOKIE_FILE or GEMINI_WEB_COOKIE"
             )
         if not cookie_file and not cookie_header:
-            default_cookie_file = Path.cwd() / "secrets" / "gemini-cookie.txt"
             if default_cookie_file.is_file():
                 cookie_file = str(default_cookie_file)
         cookie_sync_token = _optional_text(
             os.environ.get("GEMINI_WEB_COOKIE_SYNC_TOKEN")
         )
         if not cookie_sync_token:
-            default_sync_token_file = Path.cwd() / "secrets" / "chrome-sync-token.txt"
             if default_sync_token_file.is_file():
                 try:
                     cookie_sync_token = _optional_text(
@@ -102,6 +125,8 @@ class Settings:
                     raise ConfigurationError(
                         f"Could not read cookie sync token: {default_sync_token_file}"
                     ) from exc
+        if not cookie_file and not cookie_header and cookie_sync_token:
+            cookie_file = str(default_cookie_file)
         settings = cls(
             cookie_file=Path(cookie_file).expanduser() if cookie_file else None,
             cookie_header=cookie_header,
@@ -118,6 +143,7 @@ class Settings:
             ),
             max_concurrency=_positive_int("GEMINI_WEB_MAX_CONCURRENCY", 1),
             proxy_url=_optional_text(os.environ.get("GEMINI_WEB_PROXY")),
+            ip_family=os.environ.get("GEMINI_WEB_IP_FAMILY", "ipv4").strip().lower(),
             language=os.environ.get("GEMINI_WEB_LANGUAGE", "en").strip() or "en",
             max_file_bytes=_positive_int(
                 "GEMINI_WEB_MAX_FILE_BYTES", 20 * 1024 * 1024
@@ -164,6 +190,10 @@ class Settings:
         if self.cookie_sync_token is not None and len(self.cookie_sync_token) < 32:
             raise ConfigurationError(
                 "GEMINI_WEB_COOKIE_SYNC_TOKEN must contain at least 32 characters"
+            )
+        if self.ip_family not in {"auto", "ipv4"}:
+            raise ConfigurationError(
+                "GEMINI_WEB_IP_FAMILY must be auto or ipv4"
             )
         if self.max_total_file_bytes < self.max_file_bytes:
             raise ConfigurationError(

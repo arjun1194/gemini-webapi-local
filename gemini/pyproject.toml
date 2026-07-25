@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemini-webapi-local"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local unofficial Gemini Web adapter with multimodal, thinking, and Deep Research APIs"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,3 +28,6 @@ gemini-webapi = "gemini_webapi.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+gemini_webapi = ["diagnostic_app/*"]

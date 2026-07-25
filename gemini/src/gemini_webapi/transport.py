@@ -6,10 +6,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from hashlib import sha1
 import html
+import http.client
 from http.cookiejar import Cookie, CookieJar
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 import uuid
@@ -24,7 +26,8 @@ from urllib.request import (
     Request,
 )
 
-from curl_cffi import CurlMime
+from curl_cffi import CurlMime, CurlOpt
+from curl_cffi.const import CurlIpResolve
 from curl_cffi import requests as curl_requests
 from curl_cffi.requests.exceptions import CurlError
 
@@ -52,6 +55,54 @@ _TOKEN_PATTERNS = (
 )
 _PUSH_ID_PATTERN = re.compile(r'"qKIAYe"\s*:\s*"((?:\\.|[^"\\])*)"')
 _UPLOAD_REFERENCE_PATTERN = re.compile(r"^/[A-Za-z0-9._/-]{1,1024}$")
+
+
+def _create_ipv4_connection(
+    address: tuple[str, int],
+    timeout: float | object = socket._GLOBAL_DEFAULT_TIMEOUT,
+    source_address: tuple[str, int] | None = None,
+) -> socket.socket:
+    """Connect through IPv4 when a host advertises unusable IPv6 routes."""
+
+    host, port = address
+    last_error: OSError | None = None
+    for family, socktype, protocol, _canonical_name, socket_address in socket.getaddrinfo(
+        host,
+        port,
+        socket.AF_INET,
+        socket.SOCK_STREAM,
+    ):
+        connection = None
+        try:
+            connection = socket.socket(family, socktype, protocol)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                connection.settimeout(timeout)  # type: ignore[arg-type]
+            if source_address:
+                connection.bind(source_address)
+            connection.connect(socket_address)
+            return connection
+        except OSError as exc:
+            last_error = exc
+            if connection is not None:
+                connection.close()
+    if last_error is not None:
+        raise last_error
+    raise OSError("No IPv4 address was available for the upstream host")
+
+
+class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._create_connection = _create_ipv4_connection
+
+
+class _IPv4HTTPSHandler(HTTPSHandler):
+    def https_open(self, request: Request):
+        return self.do_open(
+            _IPv4HTTPSConnection,
+            request,
+            context=self._context,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +178,11 @@ class GeminiWebTransport:
             impersonate="chrome",
             proxy=settings.proxy_url,
             allow_redirects=True,
+            curl_options=(
+                {CurlOpt.IPRESOLVE: CurlIpResolve.V4}
+                if settings.ip_family == "ipv4"
+                else None
+            ),
         )
 
     @property
@@ -438,7 +494,12 @@ class GeminiWebTransport:
             raise AuthenticationError("Could not reach Gemini for session bootstrap") from exc
 
     def _build_opener(self):
-        handlers: list[object] = [HTTPCookieProcessor(self._cookie_jar), HTTPSHandler()]
+        https_handler = (
+            _IPv4HTTPSHandler()
+            if self.settings.ip_family == "ipv4"
+            else HTTPSHandler()
+        )
+        handlers: list[object] = [HTTPCookieProcessor(self._cookie_jar), https_handler]
         if self.settings.proxy_url:
             handlers.insert(
                 0,

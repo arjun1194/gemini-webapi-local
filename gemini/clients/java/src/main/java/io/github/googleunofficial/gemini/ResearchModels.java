@@ -49,7 +49,7 @@ public final class ResearchModels {
             boolean extendedThinking,
             List<String> sources) {
         public CreateResearchRequest {
-            model = model == null ? "gemini-3.1-pro" : model;
+            model = model == null ? "gemini-web-pro" : model;
             sources = sources == null ? List.of("google_search") : List.copyOf(sources);
         }
     }

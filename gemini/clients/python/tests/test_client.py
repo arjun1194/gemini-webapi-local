@@ -30,6 +30,7 @@ CAPABILITIES = {
     "system_instruction": True,
     "image_input": True,
     "document_input": True,
+    "audio_input": True,
     "extended_thinking": True,
     "thinking_tiers": ["low", "high"],
     "deep_research": False,
@@ -97,6 +98,7 @@ class GeminiApiClientTests(unittest.TestCase):
         models = self.client.list_models()
 
         self.assertEqual("gemini-3.5-flash", models.data[0].id)
+        self.assertTrue(models.data[0].capabilities.audio_input)
         self.assertEqual((0, 1, 2, 3, 4), models.data[0].capabilities.thinking_levels)
         self.assertEqual("Bearer secret", self.transport.requests[0].headers["Authorization"])
 

@@ -316,6 +316,59 @@ class HTTPServerTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertIn("invalid_cookie_sync_token", raw)
 
+    def test_model_sync_drives_discovery_and_versioned_model_resolution(self) -> None:
+        status, _, raw = self.request(
+            "POST",
+            "/internal/session/models",
+            {
+                "version": 1,
+                "source": "gemini-webapi-chrome",
+                "targetUrl": "https://gemini.google.com/app",
+                "complete": True,
+                "models": [
+                    {
+                        "displayName": "3.6 Flash",
+                        "description": "All-around help",
+                        "upstreamModelId": "fbb127bbb056c959",
+                    },
+                    {
+                        "displayName": "3.6 Thinking",
+                        "description": "Solves complex problems",
+                        "upstreamModelId": "5bf011840784117a",
+                    },
+                    {
+                        "displayName": "3.1 Pro",
+                        "description": "Advanced math & code",
+                        "upstreamModelId": "9d8ca3786ebdfbea",
+                    },
+                ],
+            },
+            headers={
+                "Authorization": f"Bearer {'s' * 32}",
+                "X-Gemini-Cookie-Sync": "1",
+            },
+        )
+        self.assertEqual(status, 200, raw)
+        self.assertEqual(json.loads(raw)["modelCount"], 3)
+
+        status, _, raw = self.request("GET", "/v1/models")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [item["id"] for item in json.loads(raw)["data"]],
+            ["gemini-3.6-flash", "gemini-3.6-thinking", "gemini-3.1-pro"],
+        )
+
+        status, _, raw = self.request(
+            "POST",
+            "/v1/chat/completions",
+            {
+                "model": "gemini-3.6-flash",
+                "messages": [{"role": "user", "content": "hello"}],
+            },
+        )
+        self.assertEqual(status, 200, raw)
+        self.assertEqual(self.transport.calls[-1]["model_id"], "fbb127bbb056c959")
+
     def test_model_discovery_includes_multimodal_stateful_capabilities(self) -> None:
         status, _, raw = self.request("GET", "/v1/models")
         data = json.loads(raw)["data"]
@@ -323,11 +376,12 @@ class HTTPServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             [item["id"] for item in data],
-            ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.1-pro"],
+            ["gemini-web-fast", "gemini-web-thinking", "gemini-web-pro"],
         )
         self.assertTrue(capabilities["stateful_conversation"])
         self.assertTrue(capabilities["image_input"])
         self.assertTrue(capabilities["document_input"])
+        self.assertTrue(capabilities["audio_input"])
         self.assertTrue(capabilities["extended_thinking"])
         self.assertEqual(capabilities["thinking_tiers"], ["low", "high"])
         self.assertFalse(capabilities["deep_research"])
@@ -340,13 +394,13 @@ class HTTPServerTests(unittest.TestCase):
             "POST",
             "/v1/chat/completions",
             {
-                "model": "gemini-3.1-pro",
+                "model": "gemini-web-pro",
                 "extended_thinking": True,
                 "messages": [{"role": "user", "content": "hello"}],
             },
         )
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw)["model"], "gemini-3.1-pro")
+        self.assertEqual(json.loads(raw)["model"], "gemini-web-pro")
         self.assertEqual(self.transport.calls[-1]["thinking_level"], 0)
 
         status, _, raw = self.request(
@@ -354,7 +408,7 @@ class HTTPServerTests(unittest.TestCase):
             "/v1/research",
             {
                 "prompt": "Research local AI impact",
-                "model": "gemini-3.1-pro",
+                "model": "gemini-web-pro",
                 "extended_thinking": True,
                 "sources": ["google_search"],
             },
@@ -371,7 +425,7 @@ class HTTPServerTests(unittest.TestCase):
             "/v1/research",
             {
                 "prompt": "Research local AI impact",
-                "model": "gemini-3.1-pro",
+                "model": "gemini-web-pro",
                 "extended_thinking": True,
                 "sources": ["google_search"],
             },
@@ -476,6 +530,27 @@ class HTTPServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["turn_count"], 2)
 
+        status, _, raw = self.request(
+            "PATCH",
+            f"/v1/conversations/{conversation_id}",
+            {"model": "gemini-web-pro"},
+        )
+        updated = json.loads(raw)
+        self.assertEqual(status, 200)
+        self.assertEqual(updated["id"], conversation_id)
+        self.assertEqual(updated["model"], "gemini-web-pro")
+        self.assertEqual(updated["turn_count"], 2)
+
+        status, _, raw = self.request(
+            "POST",
+            f"/v1/conversations/{conversation_id}/messages",
+            {"content": [{"type": "input_text", "text": "after switch"}]},
+        )
+        switched_response = json.loads(raw)
+        self.assertEqual(status, 200)
+        self.assertEqual(switched_response["model"], "gemini-web-pro")
+        self.assertEqual(switched_response["conversation"]["turn_count"], 3)
+
         status, _, _ = self.request("DELETE", f"/v1/conversations/{conversation_id}")
         self.assertEqual(status, 200)
         status, _, raw = self.request("GET", f"/v1/files/{file_id}")
@@ -484,6 +559,63 @@ class HTTPServerTests(unittest.TestCase):
         status, _, raw = self.request("GET", f"/v1/conversations/{conversation_id}")
         self.assertEqual(status, 410)
         self.assertIn("conversation_deleted", raw)
+
+    def test_reusable_audio_upload_can_feed_two_conversations(self) -> None:
+        boundary = "server-audio-boundary"
+        audio = b"fLaC" + b"\x00" * 32
+        multipart = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="reusable"\r\n\r\n'
+            "true\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="answer-window.flac"\r\n'
+            "Content-Type: audio/flac\r\n\r\n"
+        ).encode() + audio + f"\r\n--{boundary}--\r\n".encode()
+        status, _, raw = self.raw_request(
+            "POST",
+            "/v1/files",
+            multipart,
+            content_type=f"multipart/form-data; boundary={boundary}",
+        )
+        uploaded = json.loads(raw)
+        self.assertEqual(status, 201, raw)
+        self.assertEqual(uploaded["mime_type"], "audio/flac")
+        self.assertTrue(uploaded["reusable"])
+
+        conversation_ids: list[str] = []
+        for instruction in ("Transcribe the audio.", "Answer from the audio."):
+            status, _, raw = self.request("POST", "/v1/conversations", {})
+            self.assertEqual(status, 201, raw)
+            conversation_id = json.loads(raw)["id"]
+            conversation_ids.append(conversation_id)
+
+            status, _, raw = self.request(
+                "POST",
+                f"/v1/conversations/{conversation_id}/messages",
+                {
+                    "content": [
+                        {"type": "input_text", "text": instruction},
+                        {"type": "input_file", "file_id": uploaded["id"]},
+                    ]
+                },
+            )
+            response = json.loads(raw)
+            self.assertEqual(status, 200, raw)
+            self.assertEqual(
+                response["conversation"]["attachment_ids"],
+                [uploaded["id"]],
+            )
+
+        for conversation_id in conversation_ids:
+            status, _, _ = self.request(
+                "DELETE", f"/v1/conversations/{conversation_id}"
+            )
+            self.assertEqual(status, 200)
+
+        status, _, raw = self.request("GET", f"/v1/files/{uploaded['id']}")
+        self.assertEqual(status, 200, raw)
+        status, _, _ = self.request("DELETE", f"/v1/files/{uploaded['id']}")
+        self.assertEqual(status, 200)
 
     def test_new_routes_require_api_key_and_reject_per_turn_model_changes(self) -> None:
         status, _, raw = self.raw_request(
@@ -501,6 +633,7 @@ class HTTPServerTests(unittest.TestCase):
             ("GET", "/v1/files/file_unknown", b""),
             ("DELETE", "/v1/files/file_unknown", b""),
             ("GET", "/v1/conversations/conv_unknown", b""),
+            ("PATCH", "/v1/conversations/conv_unknown", b"{}"),
             ("DELETE", "/v1/conversations/conv_unknown", b""),
             ("POST", "/v1/conversations/conv_unknown/messages", b"{}"),
             ("POST", "/v1/research", b"{}"),
